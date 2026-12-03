@@ -39,7 +39,7 @@ State clearly what each group member contributed (derivations, code, experiments
 
 \paragraph{Q1.1.} Indices are taken modulo $n$ throughout.
 
-\emph{(a)} Each $y_i$ in Eq.~(1) is a linear combination of the entries of $x$, so
+\emph{(a)} Each $y_i$ in Eq.~(1) of the project statement is a linear combination of the entries of $x$, so
 $\mathrm{conv}(x) = Wx$ with
 \begin{equation*}
 W_{i,m} = \begin{cases} w_j & \text{if } m \equiv i + j \pmod n \text{ for some } j \in \{-r,\dots,r\},\\
@@ -48,8 +48,8 @@ W_{i,m} = \begin{cases} w_j & \text{if } m \equiv i + j \pmod n \text{ for some 
 Because $k \le n$, the offsets $-r,\dots,r$ are distinct modulo $n$, so each entry receives at
 most one weight and $W$ is well defined. $W_{i,m}$ depends only on $(m-i) \bmod n$, so $W$ is
 circulant: row $i$ holds the kernel centred on the diagonal, and each row is the previous one
-shifted one position to the right. Only $k$ entries per row are nonzero (locality), and they are
-the same in every row (weight sharing). For $n=5$ and $k=3$:
+shifted one position to the right. Each row has only $k$ potentially nonzero entries (locality),
+and they hold the same values in every row (weight sharing). For $n=5$ and $k=3$:
 \begin{equation*}
 W = \begin{bmatrix}
 w_0 & w_1 & 0 & 0 & w_{-1}\\
@@ -82,7 +82,8 @@ $A_{i+1,m+1} = A_{i,m}$ for all $i, m$. If $A$ is circulant, $A_{i,m} = a_{(m-i)
 both sides are equal. Conversely, applying $A_{i,m} = A_{i+1,m+1}$ repeatedly ($n-i$ times) gives
 $A_{i,m} = A_{0,(m-i) \bmod n}$, so $A$ depends only on $(m-i) \bmod n$ and is circulant.
 Translation equivariance alone therefore already forces weight sharing ($n$ parameters); a
-convolution also adds locality, keeping only $k$ of the $n$ diagonals.
+convolution also adds locality, since a kernel of width $k$ allows only the $k$ cyclic offsets
+$-r,\dots,r$.
 
 \emph{(c)} The input has $3 \cdot 64 \cdot 64 = 12{,}288$ values and the output
 $16 \cdot 64 \cdot 64 = 65{,}536$. (i) The dense layer has $12{,}288 \cdot 65{,}536 =
@@ -90,15 +91,18 @@ $16 \cdot 64 \cdot 64 = 65{,}536$. (i) The dense layer has $12{,}288 \cdot 65{,}
 (ii) The $3\times3$ convolution has $3 \cdot 3 \cdot 3 \cdot 16 = 432$ weights and $16$ biases,
 $448$ parameters, about $1.8$ million times fewer. The convolution gains a prior that suits
 images: nearby pixels are correlated, and an edge or a texture means the same wherever it
-appears. With so few parameters it is also far less prone to overfitting our 6,500 training
-images. What it gives up is that each output only sees a $3\times3$ neighbourhood, so long-range
+appears. Weight sharing and the much smaller parameter count can also reduce overfitting on our
+6,500 training images. What it gives up is that each output only sees a $3\times3$ neighbourhood, so long-range
 interactions need more layers or pooling, and it cannot learn position-specific weights (for
-instance, that the dominant object is usually near the centre). With zero padding, equivariance
-also only holds approximately at the borders. In Q2.5 we therefore expect a CNN with no more
+instance, that the dominant object is usually near the centre). With zero padding instead of
+circular padding, shift equivariance holds wherever both receptive fields lie inside the image,
+but can fail at the boundary. In Q2.5 we therefore expect a CNN with no more
 parameters than our MLP to generalise better and to be more robust to small shifts of the test
 images. A fixed pixel permutation, on the other hand, should hurt the CNN badly, because it
-destroys the locality the CNN relies on, while for the MLP it only reorders the columns of its
-first weight matrix (as Q2.4 confirms).
+destroys the locality the CNN relies on. For the MLP it should make little difference: for a
+permuted input $Px$, the first layer $W' = WP^{-1}$ gives $W'Px = Wx$, so after retraining on
+consistently permuted images the MLP can reach the same solution. Q2.4 indeed shows similar
+test accuracy after retraining.
 
 \paragraph{Q1.2.} Your answer.
 
