@@ -1,6 +1,7 @@
 """Q2.4: inductive biases of MLPs.
 
-Trains the Q2.1 linear baseline and the Q2.2 MLP (results/q2_2/best_config.json) once per seed:
+Trains the Q2.1 linear baseline and the Q2.2 MLP (results/q2_1/best_config.json and
+results/q2_2/best_config.json) once per seed:
   (0) first-layer weights shown as images (linear class templates, MLP hidden units);
   (i) test accuracy on test images shifted by 1, 2, ... pixels;
   (ii) the MLP retrained from scratch on images whose pixel positions follow one fixed random
@@ -28,10 +29,6 @@ from train import get_device
 H = W = 64
 SHIFTS = [0, 1, 2, 3, 4, 6, 8]
 PERM_SEED = 1234
-# Linear baseline: same training as Q2.1 (mini-batch SGD, lr 0.01, 20 epochs, batch 64).
-LINEAR = {"hidden_sizes": [], "activation": "relu", "dropout": 0.0, "optimizer": "sgd",
-          "lr": 0.01, "momentum": 0.0, "weight_decay": 0.0, "schedule": "constant",
-          "batch_size": 64, "epochs": 20, "patience": None}
 # Shift experiments: key -> (model, image dimension, fill mode, figure label).
 SHIFT_RUNS = {
     "linear_h": ("linear", -1, "zero", "linear, horizontal (zero-fill)"),
@@ -153,7 +150,7 @@ def main():
     parser.add_argument("--quick", action="store_true", help="2 epochs, to test the code")
     args = parser.parse_args()
     best = load_json(os.path.join("results", "q2_2", "best_config.json"))
-    linear = dict(LINEAR)
+    linear = load_json(os.path.join("results", "q2_1", "best_config.json"))
     out = os.path.join("results", "q2_4")
     if args.quick:
         for cfg in (best, linear):

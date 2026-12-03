@@ -20,7 +20,7 @@ The second command downloads the dataset (about 80 MB) into `data/`. Part 2 runs
 | `load_data.py`, `data.py`, `train.py`, `metrics.py` | Skeleton | Data loading, data loaders, training loop with early stopping, metrics |
 | `common.py` | Group | Shared classification protocol (training, evaluation), statistics and output helpers |
 | `models.py` | Group | Configurable MLP (`hidden_sizes=()` gives the linear model) |
-| `mlp.py` | Group | Q2.1: linear baseline |
+| `q2_1_linear.py` | Group | Q2.1: data statistics, linear baseline and its learning curves |
 | `q2_2_mlp.py` | Group | Q2.2: MLP hyperparameter search on validation, learning curves, comparison with the baseline |
 | `q2_3_study.py` | Group | Q2.3: controlled depth, width and dropout study, per-class accuracy and confusion matrix |
 | `q2_4_inductive.py` | Group | Q2.4: first-layer weights as images, shifted test images, pixel permutation |
@@ -33,15 +33,17 @@ Changes to the skeleton code: none.
 
 | Question | Command | Approximate CPU time | Seeds |
 |---|---|---|---|
-| Q2.1 | `python mlp.py` | A few minutes | 0, 1, 2 |
+| Q2.1 | `python q2_1_linear.py` | A few minutes | 0, 1, 2 |
 | Q2.2 | `python q2_2_mlp.py` | About 30 min | 0, 1, 2 |
 | Q2.3 | `python q2_3_study.py` | About 35 min | 0, 1, 2 |
 | Q2.4 | `python q2_4_inductive.py` | About 20 min | 0, 1, 2 |
 | Q2.5 | `python CNN.py` | | 0, 1, 2 |
 
-Q2.2, Q2.3 and Q2.4 write `results.json`, LaTeX tables (`table_*.tex`) and figures to
-`results/<question>/`; Q2.5 writes its learning curves to `results/q2_5/`. Q2.3 and Q2.4 read `results/q2_2/best_config.json`, so run Q2.2 first. Q2.2 and Q2.4 accept
-`--quick` (two epochs) to check that the code runs.
+Q2.1 to Q2.4 write `results.json`, LaTeX tables (`table_*.tex`) and figures to
+`results/<question>/`; Q2.5 writes its learning curves to `results/q2_5/`. Run the questions in
+order: Q2.2 compares with the Q2.1 results, Q2.3 reads `results/q2_2/best_config.json`, and
+Q2.4 reads the selected configurations of Q2.1 and Q2.2 (`results/q2_*/best_config.json`). Q2.2 and Q2.4 accept `--quick` (two epochs) to check that the
+code runs.
 
 All model selection uses the validation set; the test set is used only to report the final
 results. Results are mean ± sample standard deviation (n − 1) over seeds 0, 1 and 2, computed

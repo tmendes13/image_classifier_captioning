@@ -307,7 +307,25 @@
     15
   ],
   "final_runs_same_as_search": true,
-  "comparison_with_linear": null,
+  "comparison_with_linear": {
+    "linear_val_acc": [
+      0.313,
+      0.327,
+      0.318
+    ],
+    "linear_test_acc": [
+      0.274,
+      0.275,
+      0.264
+    ],
+    "linear_num_parameters": 122890,
+    "test_gain_points_by_seed": {
+      "0": 2.9999999999999973,
+      "1": 2.4999999999999964,
+      "2": 2.9999999999999973
+    },
+    "test_gain_points": 2.833333333333327
+  },
   "histories": {
     "0": {
       "train_loss": [
