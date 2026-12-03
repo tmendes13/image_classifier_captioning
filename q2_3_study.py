@@ -1,6 +1,7 @@
 """Q2.3 only: controlled MLP ablations, validation selection and final test analysis.
 
-Reuses models.MLP, common.train_classifier and the supplied training loop unchanged.
+Uses models.MLP and the supplied training loop, with explicit optimizer and loss setup.
+Training, tables and figures are kept together in this file.
 Run: python q2_3_study.py --config results/q2_2/best_config.json
 """
 
@@ -13,18 +14,100 @@ import platform
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+
 import torch
+import torch.nn.functional as F
+import torch.optim as optim
 from torch.utils.data import DataLoader
 
-from common import build_mlp, evaluate, mean_std, predict, train_classifier
+from common import evaluate, mean_std, predict
 from data import ImageDataset, channel_stats
 from load_data import CLASSES, DEFAULT_ROOT, REVISION, load_coco_dominant10
 from metrics import confusion_matrix, per_class_accuracy
-from q2_3_report import write_outputs
-from train import get_device
+from models import MLP
+from train import count_parameters, get_device, set_seed, train
 
 HERE = Path(__file__).resolve().parent
 PROTOCOL_VERSION = 1
+
+NAMES = {
+    "reference": "Reference (Q2.2)",
+    "less_depth": "Reduced depth",
+    "less_width": "Reduced width",
+    "no_dropout": "Dropout: 0",
+}
+
+CURVE_SERIES = (
+    (0, "train_eval_loss", "train (eval)", "C0", 1),
+    (0, "val_loss", "validation", "C1", 1),
+    (1, "train_eval_acc", "train (eval)", "C0", 100),
+    (1, "val_score", "validation", "C1", 100),
+)
+
+
+def build_model(config):
+    """Use the shared nn.Module MLP: Linear -> activation -> Dropout, then logits."""
+    return MLP(
+        hidden_sizes=config["hidden_sizes"],
+        activation=config.get("activation", "relu"),
+        dropout=config.get("dropout", 0.0),
+    )
+
+
+def loss_fn(model, batch):
+    images, labels = batch
+    return F.cross_entropy(model(images), labels)
+
+
+def train_model(config, seed, loaders, train_eval, device, verbose):
+    """Explicit PyTorch setup, with the same operations as common.train_classifier."""
+    train_loader, val_loader, _ = loaders
+    set_seed(seed)
+    model = build_model(config)
+
+    lr = config["lr"]
+    weight_decay = config.get("weight_decay", 0.0)
+    if config["optimizer"] == "adam":
+        optimizer = optim.Adam(model.parameters(), lr=lr, weight_decay=weight_decay)
+    elif config["optimizer"] == "sgd":
+        optimizer = optim.SGD(
+            model.parameters(), lr=lr,
+            momentum=config.get("momentum", 0.0), weight_decay=weight_decay,
+        )
+    else:
+        raise ValueError(f"unknown optimizer {config['optimizer']}")
+
+    schedule = config.get("schedule", "constant")
+    if schedule == "constant":
+        scheduler = None
+    elif schedule == "cosine":
+        scheduler = optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=config["epochs"])
+    else:
+        raise ValueError(f"unknown schedule {schedule}")
+
+    metrics = {"val_loss": [], "train_eval_loss": [], "train_eval_acc": []}
+
+    def validation_score(model):
+        val_loss, val_acc = evaluate(model, val_loader)
+        metrics["val_loss"].append(val_loss)
+        train_loss, train_acc = evaluate(model, train_eval)
+        metrics["train_eval_loss"].append(train_loss)
+        metrics["train_eval_acc"].append(train_acc)
+        return val_acc
+
+    history = train(
+        model, optimizer, loss_fn, train_loader, validation_score,
+        epochs=config["epochs"], scheduler=scheduler, patience=config["patience"],
+        device=device, verbose=verbose,
+    )
+    history.update(metrics)
+    history["val_acc_best"] = max(history["val_score"])
+    history["epochs_run"] = len(history["val_score"])
+    history["num_parameters"] = count_parameters(model)
+    return model, history
 
 
 def save_json(value, path):
@@ -95,20 +178,29 @@ def run_one(name, config, seed, datasets, weights_dir, signature, device, verbos
     weights_path = weights_dir / f"{name}_seed_{seed}.pt"
     loaders, train_eval = loaders_for_seed(datasets, config["batch_size"], seed)
     print(f"[{name}, seed {seed}] training {config['epochs']} full epochs", flush=True)
-    model, history = train_classifier(config, seed, loaders, train_eval=train_eval,
-                                      device=device, verbose=verbose)
+    model, history = train_model(config, seed, loaders, train_eval, device, verbose)
     assert history["epochs_run"] == config["epochs"]
     for key in ("train_loss", "val_loss", "val_score", "train_eval_loss", "train_eval_acc"):
         if not all(math.isfinite(v) for v in history[key]):
             raise RuntimeError(f"Non-finite metric in {name}, seed {seed}: {key}")
-    # train_classifier has restored the epoch with the highest validation accuracy.
+    # train() has restored the epoch with the highest validation accuracy.
     train_loss, train_acc = evaluate(model, train_eval)
-    val_loss, val_acc = evaluate(model, loaders[1])
+    val_loader = loaders[1]
+    val_loss, val_acc = evaluate(model, val_loader)
     assert abs(val_acc - max(history["val_score"])) < 1e-10
-    run = {"signature": signature, "config": config, "seed": seed, "history": history,
-           "checkpoint_metrics": {"train_loss": train_loss, "train_acc": train_acc,
-                                  "val_loss": val_loss, "val_acc": val_acc,
-                                  "gap": train_acc - val_acc}}
+    run = {
+        "signature": signature,
+        "config": config,
+        "seed": seed,
+        "history": history,
+        "checkpoint_metrics": {
+            "train_loss": train_loss,
+            "train_acc": train_acc,
+            "val_loss": val_loss,
+            "val_acc": val_acc,
+            "gap": train_acc - val_acc,
+        },
+    }
     weights_path.parent.mkdir(parents=True, exist_ok=True)
     temporary = weights_path.with_suffix(".tmp")
     torch.save({k: v.detach().cpu() for k, v in model.state_dict().items()}, temporary)
@@ -130,9 +222,10 @@ def final_test(selected_name, summary, data, mean, std, weights_dir, signature, 
     labels = data["test"]["labels"]
     runs = []
     for seed in summary["seeds"]:
-        model = build_mlp(summary["config"]).to(device)
-        model.load_state_dict(torch.load(weights_dir / f"{selected_name}_seed_{seed}.pt",
-                                         map_location=device, weights_only=True))
+        model = build_model(summary["config"]).to(device)
+        weights_path = weights_dir / f"{selected_name}_seed_{seed}.pt"
+        state = torch.load(weights_path, map_location=device, weights_only=True)
+        model.load_state_dict(state)
         predictions = predict(model, loader)
         matrix = confusion_matrix(predictions, labels)
         class_acc = per_class_accuracy(predictions, labels)
@@ -161,7 +254,96 @@ def final_test(selected_name, summary, data, mean, std, weights_dir, signature, 
     return result
 
 
-def main():
+def latex_percent(metric):
+    return f"{100*metric['mean']:.2f} $\\pm$ {100*metric['std']:.2f}"
+
+
+def tex_table(path, columns, header, rows):
+    lines = [r"\begin{tabular}{" + columns + "}", r"\hline",
+             " & ".join(header) + r" \\", r"\hline"]
+    lines += [" & ".join(row) + r" \\" for row in rows]
+    lines += [r"\hline", r"\end{tabular}", ""]
+    path.write_text("\n".join(lines), encoding="utf-8")
+
+
+def plot_series(axis, histories, key, label, color, scale):
+    """Draw one metric's mean and sample standard deviation over the seeds."""
+    values = scale * torch.tensor([h[key] for h in histories], dtype=torch.float64)
+    mean = values.mean(0)
+    std = values.std(0)
+    epochs = list(range(1, len(mean) + 1))
+    axis.plot(epochs, mean.tolist(), label=label, color=color)
+    axis.fill_between(
+        epochs, (mean - std).tolist(), (mean + std).tolist(),
+        alpha=0.18, color=color,
+    )
+
+
+def curves(results, out):
+    fig, axes = plt.subplots(len(results["experiments"]), 2, figsize=(12, 13),
+                             constrained_layout=True, squeeze=False)
+    for row, (name, experiment) in enumerate(results["experiments"].items()):
+        histories = [r["history"] for r in experiment["runs"]]
+        for col, key, label, color, scale in CURVE_SERIES:
+            plot_series(axes[row, col], histories, key, label, color, scale)
+        for col, ylabel in ((0, "Cross entropy"), (1, "Accuracy (%)")):
+            ax = axes[row, col]
+            ax.set(title=NAMES[name], xlabel="Epoch", ylabel=ylabel)
+            ax.grid(alpha=0.25)
+            ax.legend(loc="best")
+    fig.savefig(out / "curves.png", dpi=150)
+    plt.close(fig)
+
+
+def confusion_plot(results, out):
+    names, test = results["classes"], results["test"]
+    matrix = test["confusion_row_percent"]
+    fig, ax = plt.subplots(figsize=(10.2, 9), constrained_layout=True)
+    im = ax.imshow(matrix, cmap="Blues", vmin=0, vmax=100)
+    for i, row in enumerate(matrix):
+        for j, value in enumerate(row):
+            ax.text(j, i, f"{value:.1f}", ha="center", va="center", fontsize=8,
+                    color="white" if value > 55 else "black")
+    ax.set_xticks(range(len(names)), names, rotation=45, ha="right")
+    ax.set_yticks(range(len(names)), names)
+    n = len(test["runs"])
+    ax.set(xlabel="Predicted class", ylabel="True class",
+           title=f"Test confusion: mean row percentage over {n} seeds (no ensemble)")
+    fig.colorbar(im, ax=ax, label="% of true class")
+    fig.savefig(out / "confusion_matrix.png", dpi=160)
+    plt.close(fig)
+
+
+def write_outputs(results, output):
+    """Keep only the two report tables and the two analysis figures."""
+    out = Path(output)
+    out.mkdir(parents=True, exist_ok=True)
+    rows = []
+    for name, e in results["experiments"].items():
+        rows.append([
+            NAMES[name],
+            f"{e['parameters']:,}",
+            latex_percent(e["train_acc"]),
+            latex_percent(e["val_acc"]),
+            latex_percent(e["paired_delta"]),
+        ])
+    tex_table(out / "table_ablation.tex", "l r c c c",
+              ["Configuration", "Parameters", r"Train (\%)", r"Validation (\%)",
+               r"$\Delta$ val. (pp)"], rows)
+    test = results["test"]
+    per_class_rows = [
+        [name, f"{100 * mean:.2f} $\\pm$ {100 * std:.2f}"]
+        for name, mean, std in zip(
+            results["classes"], test["class_accuracy_mean"], test["class_accuracy_std"],
+        )
+    ]
+    tex_table(out / "table_per_class.tex", "l c", ["Class", r"Test accuracy (\%)"],
+              per_class_rows)
+    curves(results, out)
+    confusion_plot(results, out)
+
+
+def parse_args():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", type=Path, default=HERE / "results/q2_2/best_config.json")
     parser.add_argument("--data-root", type=Path, default=Path(DEFAULT_ROOT))
@@ -174,16 +356,50 @@ def main():
     args = parser.parse_args()
     if args.threads < 1:
         parser.error("--threads must be positive")
+    return args
+
+
+def make_protocol(selected, configs, args, device, mean, std):
+    """Keep the existing provenance fields in the single results.json file."""
+    source_files = (
+        "common.py", "models.py", "train.py", "data.py", "metrics.py",
+        "load_data.py", "q2_3_study.py",
+    )
+    source_hashes = {
+        name: hashlib.sha256((HERE / name).read_bytes()).hexdigest()
+        for name in source_files
+    }
+    cache = args.data_root / "coco_dominant10_64.pt"
+    return {
+        "version": PROTOCOL_VERSION,
+        "q2_2_config": selected,
+        "configs": configs,
+        "seeds": args.seeds,
+        "dataset_revision": REVISION,
+        "dataset_cache_sha256": hashlib.sha256(cache.read_bytes()).hexdigest(),
+        "normalization": {"mean": mean.tolist(), "std": std.tolist()},
+        "source_hashes": source_hashes,
+        "torch": str(torch.__version__),
+        "python": platform.python_version(),
+        "device": str(device),
+        "threads": args.threads,
+        "shuffle_seed_offset": 1729,
+        "selection": "highest mean best-checkpoint validation accuracy; ties: fewer parameters",
+    }
+
+
+def main():
+    args = parse_args()
     torch.set_num_threads(args.threads)
     if args.report_only:
         write_outputs(json.loads((args.out / "results.json").read_text(encoding="utf-8")), args.out)
         return
     if len(args.seeds) < 3 or len(set(args.seeds)) != len(args.seeds):
-        parser.error("At least three distinct seeds are required")
+        raise ValueError("At least three distinct seeds are required")
     selected = json.loads(args.config.read_text(encoding="utf-8"))
     epochs = args.epochs if args.epochs is not None else selected["epochs"]
     if epochs < 1:
-        parser.error("--epochs must be positive")
+        raise ValueError("--epochs must be positive")
     configs = experiment_configs(selected, epochs)
     assert_controlled(configs)
     device = get_device()
@@ -193,18 +409,7 @@ def main():
     mean, std = channel_stats(data["train"]["images"])
     datasets = {split: ImageDataset(data[split]["images"], data[split]["labels"], mean, std)
                 for split in ("train", "validation")}
-    source_hashes = {name: hashlib.sha256((HERE / name).read_bytes()).hexdigest()
-                     for name in ("common.py", "models.py", "train.py", "data.py", "metrics.py",
-                                  "load_data.py", "q2_3_study.py")}
-    protocol = {"version": PROTOCOL_VERSION, "q2_2_config": selected, "configs": configs,
-                "seeds": args.seeds, "dataset_revision": REVISION,
-                "dataset_cache_sha256": hashlib.sha256((args.data_root /
-                    "coco_dominant10_64.pt").read_bytes()).hexdigest(),
-                "normalization": {"mean": mean.tolist(), "std": std.tolist()},
-                "source_hashes": source_hashes, "torch": str(torch.__version__),
-                "python": platform.python_version(), "device": str(device),
-                "threads": args.threads, "shuffle_seed_offset": 1729,
-                "selection": "highest mean best-checkpoint validation accuracy; ties: fewer parameters"}
+    protocol = make_protocol(selected, configs, args, device, mean, std)
     signature = fingerprint(protocol)
     args.out.mkdir(parents=True, exist_ok=True)
     summaries = {}

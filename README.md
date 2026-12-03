@@ -31,8 +31,7 @@ with a `!` in front. Part 2 runs fine on a laptop CPU; for Part 3 we recommend a
 | `common.py` | Shared classification protocol (training, evaluation) and result formatting. |
 | `models.py` | Configurable MLP (`hidden_sizes=()` gives the linear model). |
 | `q2_2_mlp.py` | MLP selection, learning curves and comparison with the baseline when Q2.1 results are available. |
-| `q2_3_study.py` | Controlled depth, width and dropout study around the selected Q2.2 MLP. |
-| `q2_3_report.py` | Q2.3 comparison and per-class tables, learning curves and confusion matrix. |
+| `q2_3_study.py` | Complete Q2.3 study: training, evaluation, comparison tables, learning curves and confusion matrix. |
 
 ## Reproducing the results
 
