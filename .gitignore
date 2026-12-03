@@ -1,3 +1,14 @@
 data/
 __pycache__/
 .venv/
+results/*_quick/
+
+# LaTeX build files
+*.aux
+*.bbl
+*.blg
+*.log
+*.out
+*.synctex.gz
+*.fdb_latexmk
+*.fls
