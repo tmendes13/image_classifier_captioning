@@ -21,6 +21,11 @@
 \usepackage{hyperref}
 \hypersetup{colorlinks=true, linkcolor=MidnightBlue, citecolor=MidnightBlue, urlcolor=MidnightBlue}
 
+% Tables and figures come straight from the results/ folder written by the code.
+% On Overleaf, upload results/ next to main.tex and change ../results to results.
+\newcommand{\res}{../results}
+\graphicspath{{../results/}}
+
 \title{Deep Learning 2026-27: Course Project Report \\ \large Group 51}
 \author{
   Tomás Mendes (ist199840) \and
@@ -109,36 +114,157 @@ test accuracy after retraining.
 
 \section*{Part 2: Image Classification with MLPs and CNNs}
 
+Unless otherwise stated, we report mean $\pm$ sample standard deviation ($n-1$) over seeds 0, 1
+and 2.
+Every model selection decision uses the validation set; the test set is only used to report the
+final numbers.
+
 \paragraph{Q2.1.}
-Your answer. Report results as mean $\pm$ standard deviation over 3 seeds, as in Table~\ref{tab:example}, and cite the papers you use, e.g., \citet{vinyals2015show}.
+There are 6,500 training, 1,000 validation and 1,000 test images, and the classes are perfectly
+balanced (650, 100 and 100 images per class). We standardize each channel with the mean and
+standard deviation of the training images (pixels scaled to $[0,1]$): mean $(0.463, 0.453,
+0.417)$ and std $(0.258, 0.257, 0.271)$ for R, G and B. The linear classifier (122,890
+parameters) is trained with mini-batch SGD (batch 64, no momentum) for 20 epochs with the
+provided loop, which restores the epoch with the best validation accuracy. Among learning
+rates from $10^{-4}$ to $10^{-2}$, $3\cdot10^{-4}$ gave the best mean validation accuracy
+($31.9 \pm 0.7\%$; $10^{-2}$ gave the lowest, 26.0\%). With it (Figure~\ref{fig:q21}), the
+training loss decreases steadily from 2.22 to 1.79, while the validation accuracy reaches 30\%
+after five epochs and then stays between 30.3 and 31.3\%. The best-validation checkpoints
+(epochs 9, 14 and 14) reach $27.1 \pm 0.6\%$ test accuracy.
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=0.58\linewidth]{q2_1/curves.pdf}
+\caption{Q2.1: training loss and validation accuracy of the linear model per epoch (shaded:
+$\pm$ std over seeds; dotted: best-validation epoch of each seed).}
+\label{fig:q21}
+\end{figure}
+
+\paragraph{Q2.2.}
+Our MLP flattens the image and stacks hidden layers with configurable depth, width, activation
+and dropout probability, followed by a linear output layer (the softmax is inside the
+cross-entropy loss). We fixed ReLU, Adam \citep{kingma2015adam}, batch size 64, at most 30
+epochs and early stopping with patience 6 on validation accuracy, restoring the best epoch. The
+other choices were tuned on the validation set in four stages, to keep the search affordable on
+a CPU. (1) Depth $\{1,2,3\}$ $\times$ width $\{256, 512, 1024\}$, with learning rate
+$3\cdot10^{-4}$, dropout 0.2 and seed 0: validation accuracy ranged from 32.5 to 35.9\%, best for
+two layers of 512. (2) For $2\times512$, learning rate $\{10^{-4}, 3\cdot10^{-4}, 10^{-3}\}$
+$\times$ dropout \citep{srivastava2014dropout} $\{0, 0.2, 0.5\}$, seed 0: $10^{-3}$ gave the
+lowest accuracy for every dropout value (31.9--34.6\%), and dropout 0.5 was best at the two
+smaller rates (36.6 and 36.4\%). (3) Differences of one point on a single seed can be noise, so
+we evaluated the three finalists over all three seeds. (4) For the winner, we compared a
+constant learning rate with cosine annealing \citep{loshchilov2017sgdr}. Table~\ref{tab:q22}
+shows stages 3 and 4. We selected two hidden layers of 512, dropout 0.5 and Adam with a
+constant learning rate of $3\cdot10^{-4}$. Its paired advantage is small: $+0.3 \pm 0.5$ points
+over $10^{-4}$ and $+0.5 \pm 0.2$ over the cosine schedule.
 
 \begin{table}[ht]
 \centering
-\begin{tabular}{lrcc}
-\toprule
-Model & Parameters & Validation accuracy (\%) & Test accuracy (\%) \\
-\midrule
-Logistic regression & 0 & $0.0 \pm 0.0$ & $0.0 \pm 0.0$ \\
-MLP & 0 & $0.0 \pm 0.0$ & $0.0 \pm 0.0$ \\
-\bottomrule
-\end{tabular}
-\caption{An example table (mean $\pm$ std over 3 seeds).}
-\label{tab:example}
+\small
+\input{\res/q2_2/table_confirm.tex}
+\caption{Q2.2, stages 3--4: validation accuracy and best epoch of each seed ($\star$: selected).}
+\label{tab:q22}
 \end{table}
 
-% An example figure:
-% \begin{figure}[ht]
-% \centering
-% \includegraphics[width=0.8\linewidth]{figures/curves.pdf}
-% \caption{Training loss and validation accuracy per epoch (3 seeds).}
-% \label{fig:curves}
-% \end{figure}
+On the test set, the selected MLP (6,559,754 parameters) reaches $29.9 \pm 0.5\%$ against
+$27.1 \pm 0.6\%$ for the linear model, and it is better on every seed (paired gains of 3.0, 2.5
+and 3.0 points, 2.8 on average). The price is 53 times more parameters, 96\% of them in the
+first layer ($12{,}288 \times 512$ weights). The learning curves (Figure~\ref{fig:q22}) show
+strong overfitting: the accuracy on the training set, measured in eval mode, rises to 78\% by
+epoch 21, while the mean validation accuracy stays between 30 and 36\%, and the validation loss
+is lowest at epoch 12 and then increases. Dropout and early stopping limit this but do not close
+the gap. Both models score lower on test than on validation (by 6.8 and 4.8 points); choosing
+epochs and hyperparameters on validation may contribute, as it makes the validation numbers
+optimistic.
 
-\paragraph{Q2.2.} Your answer.
+\begin{figure}[ht]
+\centering
+\includegraphics[width=0.72\linewidth]{q2_2/curves.pdf}
+\caption{Q2.2: learning curves of the selected MLP. Dashed: mini-batch training loss with
+dropout on; solid blue: whole training set in eval mode; dotted: best-validation epochs.}
+\label{fig:q22}
+\end{figure}
 
-\paragraph{Q2.3.} Your answer.
+\paragraph{Q2.3.}
+Starting from the Q2.2 configuration, we changed one factor at a time: one hidden layer fewer
+($1\times512$), half the width ($2\times256$) and no dropout. To give every run the same budget,
+all runs train for 30 epochs without early stopping and are evaluated at their best-validation
+epoch, with the same three seeds and the same data order for every variant
+(Table~\ref{tab:q23}). Removing dropout ($-2.4 \pm 0.8$ points) or a layer ($-1.5 \pm 1.1$)
+lowered the validation accuracy on all three seeds, while halving the width ($-0.3 \pm 0.4$)
+gave differences of mixed sign: we cannot claim that the narrower network, with 49\% of the
+parameters, is worse. With only three seeds, we read these as consistent trends rather than
+statistically established differences. No variant underfits; all of them overfit. At epoch 30
+the training accuracy is 89.3\% (reference), 96.7\% (one layer), 81.5\% (narrower) and 100\% (no
+dropout), while the validation accuracy is only 33.7, 33.0, 33.4 and 33.3\%. Overfitting is
+strongest without dropout, whose validation loss is lowest at epoch 2 and then climbs from 1.93
+to 4.47, while the reference reaches its minimum at epoch 15 and ends at 2.06. The ``Train''
+column of Table~\ref{tab:q23} is measured at the best-validation epoch, which varies a lot
+between seeds (e.g.\ epochs 2, 23 and 3 without dropout), hence its large standard deviations.
 
-\paragraph{Q2.4.} Your answer.
+\begin{table}[ht]
+\centering
+\small
+\input{\res/q2_3/table_ablation.tex}
+\caption{Q2.3: one-factor changes to the selected MLP (30 epochs, best-validation epoch).
+$\Delta$ val.: paired difference to the reference, in points.}
+\label{tab:q23}
+\end{table}
+
+The reference is again the best on validation, and its test accuracy is $30.6 \pm 1.1\%$
+(slightly different from Q2.2 because the training protocol is different). Its per-class test
+accuracies are: airplane 58\%, motorcycle 40\%, cat 40\%, giraffe 36\%, bus 34\%, train 28\%,
+dog 24\%, elephant 20\%, truck 15\% and horse 10\%, which is chance level. The most frequent
+confusions (Figure~\ref{fig:q23}), on average over seeds and out of 100 test images per class,
+are dog$\to$cat (29), cat$\to$dog (21), train$\to$bus (20), elephant$\to$giraffe (18) and
+dog$\to$giraffe (18). These pairs may reflect similar backgrounds and colours at $64\times64$
+(pets indoors, large vehicles on streets, animals in the savanna) more than similar shapes;
+airplanes, often seen against the sky, are the easiest class.
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=0.55\linewidth]{q2_3/confusion_matrix.png}
+\caption{Q2.3: test confusion matrix of the selected MLP (row percentages, mean over seeds).}
+\label{fig:q23}
+\end{figure}
+
+\paragraph{Q2.4.}
+Figure~\ref{fig:q24} shows first-layer weights as images. The MLP units are smooth patches of
+colour over large regions, some with a horizontal band across the middle, but without
+recognisable object shapes; the correlation between horizontally adjacent weights is 0.62. The
+linear templates look like noise (correlation 0.01) and show no class shape, possibly because,
+with the small learning rate selected in Q2.1, the weights stay close to their random
+initialisation in 20 epochs.
+
+(i) Shifting the test images by up to 4 pixels changes the MLP accuracy by less than one point,
+within the seed variability, but larger shifts hurt: at 8 pixels it drops from $29.9 \pm 0.5\%$
+to $28.0 \pm 1.1\%$ horizontally and to $24.2 \pm 0.7\%$ vertically (the vacated pixels are set
+to the mean colour). With circular horizontal shifts, which lose no content, it stays at
+$29.5 \pm 1.1\%$. The linear model goes from $27.1 \pm 0.6\%$ to $25.2 \pm 0.4\%$ at 8 pixels. An
+MLP has no translation equivariance: a shifted object meets different weights. Possible reasons
+why small shifts matter little are that the learned weights are smooth and the objects are
+large; vertical shifts may hurt more because the images have a fairly consistent vertical layout
+(sky above, ground below).
+
+(ii) After retraining from scratch on images with one fixed random permutation of the pixel
+positions, the MLP reaches $30.5 \pm 0.1\%$ test accuracy ($35.9 \pm 0.4\%$ validation), against
+$29.9 \pm 0.5\%$ ($36.7 \pm 0.5\%$) on the original images. The paired test difference is small
+($+0.1$, $+0.4$ and $+1.2$ points), and three seeds are too few to pin down its size. As
+shown in Q1.1(c), the retrained first layer can absorb the permutation ($W' = WP^{-1}$). Its
+weights look like noise (correlation 0.02), but once the permutation is undone they show the
+same smooth patches as before (0.56). So the MLP uses position-specific weights but imposes no
+spatial neighbourhood or translation symmetry: a fixed pixel permutation keeps what it can learn
+after retraining, and any use of locality or invariance has to be learned from the data at each
+position, with many parameters (6.6M for 6,500 images).
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=0.72\linewidth]{q2_4/weights.pdf}
+\caption{Q2.4: first-layer weights as images (seed 0). Rows: linear class templates; 10 random
+MLP units; the same units for the MLP trained on permuted pixels, as learned and with the
+permutation undone.}
+\label{fig:q24}
+\end{figure}
 
 \paragraph{Q2.5.} Your answer.
 
@@ -154,12 +280,10 @@ MLP & 0 & $0.0 \pm 0.0$ & $0.0 \pm 0.0$ \\
 \paragraph{Q3.4.} Your answer.
 
 
-\section*{Part 4 (Bonus): Transformers and Pretrained Models}
-% Remove this section if you do not attempt Part 4 (the page limit is then 8 pages).
-
-\paragraph{Q4.1.} Your answer.
-
-\paragraph{Q4.2.} Your answer.
+% Part 4 (bonus) is not attempted, so the page limit is 8 pages.
+% \section*{Part 4 (Bonus): Transformers and Pretrained Models}
+% \paragraph{Q4.1.} Your answer.
+% \paragraph{Q4.2.} Your answer.
 
 
 \bibliographystyle{plainnat}
