@@ -30,15 +30,20 @@ with a `!` in front. Part 2 runs fine on a laptop CPU; for Part 3 we recommend a
 | `metrics.py` | `accuracy`, `confusion_matrix`, `per_class_accuracy`; `bleu4`, `class_mention_accuracy` (with the synonym list `CLASS_SYNONYMS`), `distinct_ngrams`. |
 | `common.py` | Shared classification protocol (training, evaluation) and result formatting. |
 | `models.py` | Configurable MLP (`hidden_sizes=()` gives the linear model). |
-| `q2_2_mlp.py` | MLP selection, learning curves and comparison with the baseline when Q2.1 results are available. |
+| `q2_2_mlp.py` | MLP hyperparameter search on validation, learning curves and comparison with the baseline when Q2.1 results are available. |
 | `q2_3_study.py` | Complete Q2.3 study: training, evaluation, comparison tables, learning curves and confusion matrix. |
+| `q2_4_inductive.py` | First-layer weights as images, shifted test images and pixel-permutation experiment. |
 
 ## Reproducing the results
 
 | Question | Command | Approximate CPU time | Default seeds |
 |---|---|---|---|
-| Q2.2 | `python q2_2_mlp.py` | 30 min, or 5 min with the supplied `results/q2_2/runs/` cache | 0, 1, 2 |
+| Q2.2 | `python q2_2_mlp.py` | About 30 min | 0, 1, 2 |
 | Q2.3 | `python q2_3_study.py` | About 35 min | 0, 1, 2 |
+| Q2.4 | `python q2_4_inductive.py` | About 20 min | 0, 1, 2 |
+
+Q2.3 and Q2.4 read `results/q2_2/best_config.json`, so run Q2.2 first. Q2.2 and Q2.4 accept
+`--quick` (two epochs) to check that the code runs.
 
 Q2.3 reads `results/q2_2/best_config.json` and compares the reference with three
 one-factor changes: one fewer hidden layer, half the hidden width, and dropout

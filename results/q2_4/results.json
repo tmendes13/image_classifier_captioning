@@ -1,0 +1,251 @@
+{
+  "mlp_config": {
+    "hidden_sizes": [
+      512,
+      512
+    ],
+    "activation": "relu",
+    "dropout": 0.5,
+    "optimizer": "adam",
+    "lr": 0.0003,
+    "weight_decay": 0.0,
+    "schedule": "constant",
+    "batch_size": 64,
+    "epochs": 30,
+    "patience": 6
+  },
+  "linear_config": {
+    "hidden_sizes": [],
+    "activation": "relu",
+    "dropout": 0.0,
+    "optimizer": "sgd",
+    "lr": 0.01,
+    "momentum": 0.0,
+    "weight_decay": 0.0,
+    "schedule": "constant",
+    "batch_size": 64,
+    "epochs": 20,
+    "patience": null
+  },
+  "seeds": [
+    0,
+    1,
+    2
+  ],
+  "perm_seed": 1234,
+  "shifts": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    6,
+    8
+  ],
+  "shift_test_acc": {
+    "linear_h": [
+      [
+        0.228,
+        0.233,
+        0.224,
+        0.218,
+        0.217,
+        0.22,
+        0.227
+      ],
+      [
+        0.239,
+        0.233,
+        0.219,
+        0.212,
+        0.194,
+        0.203,
+        0.199
+      ],
+      [
+        0.202,
+        0.212,
+        0.202,
+        0.191,
+        0.2,
+        0.204,
+        0.189
+      ]
+    ],
+    "mlp_h": [
+      [
+        0.304,
+        0.313,
+        0.295,
+        0.288,
+        0.296,
+        0.292,
+        0.274
+      ],
+      [
+        0.3,
+        0.292,
+        0.29,
+        0.291,
+        0.293,
+        0.28,
+        0.273
+      ],
+      [
+        0.294,
+        0.296,
+        0.301,
+        0.298,
+        0.3,
+        0.296,
+        0.293
+      ]
+    ],
+    "mlp_h_circ": [
+      [
+        0.304,
+        0.323,
+        0.311,
+        0.305,
+        0.316,
+        0.303,
+        0.301
+      ],
+      [
+        0.3,
+        0.285,
+        0.289,
+        0.294,
+        0.284,
+        0.283,
+        0.282
+      ],
+      [
+        0.294,
+        0.301,
+        0.307,
+        0.304,
+        0.298,
+        0.311,
+        0.302
+      ]
+    ],
+    "mlp_v": [
+      [
+        0.304,
+        0.314,
+        0.308,
+        0.289,
+        0.286,
+        0.258,
+        0.247
+      ],
+      [
+        0.3,
+        0.296,
+        0.303,
+        0.289,
+        0.297,
+        0.27,
+        0.244
+      ],
+      [
+        0.294,
+        0.295,
+        0.31,
+        0.309,
+        0.293,
+        0.266,
+        0.234
+      ]
+    ]
+  },
+  "original": {
+    "linear": [
+      {
+        "seed": 0,
+        "val_acc": 0.262,
+        "test_acc": 0.228,
+        "best_epoch": 4,
+        "num_parameters": 122890
+      },
+      {
+        "seed": 1,
+        "val_acc": 0.263,
+        "test_acc": 0.239,
+        "best_epoch": 8,
+        "num_parameters": 122890
+      },
+      {
+        "seed": 2,
+        "val_acc": 0.254,
+        "test_acc": 0.202,
+        "best_epoch": 13,
+        "num_parameters": 122890
+      }
+    ],
+    "mlp": [
+      {
+        "seed": 0,
+        "val_acc": 0.364,
+        "test_acc": 0.304,
+        "best_epoch": 17,
+        "num_parameters": 6559754
+      },
+      {
+        "seed": 1,
+        "val_acc": 0.373,
+        "test_acc": 0.3,
+        "best_epoch": 17,
+        "num_parameters": 6559754
+      },
+      {
+        "seed": 2,
+        "val_acc": 0.364,
+        "test_acc": 0.294,
+        "best_epoch": 15,
+        "num_parameters": 6559754
+      }
+    ]
+  },
+  "permuted": [
+    {
+      "seed": 0,
+      "val_acc": 0.362,
+      "test_acc": 0.305,
+      "best_epoch": 12,
+      "num_parameters": 6559754
+    },
+    {
+      "seed": 1,
+      "val_acc": 0.355,
+      "test_acc": 0.304,
+      "best_epoch": 5,
+      "num_parameters": 6559754
+    },
+    {
+      "seed": 2,
+      "val_acc": 0.36,
+      "test_acc": 0.306,
+      "best_epoch": 10,
+      "num_parameters": 6559754
+    }
+  ],
+  "permuted_minus_original_test_acc": {
+    "values": [
+      0.0010000000000000009,
+      0.0040000000000000036,
+      0.01200000000000001
+    ],
+    "mean_std": [
+      0.005666666666666671,
+      0.005686240703077332
+    ]
+  },
+  "first_layer_neighbor_correlation": {
+    "linear_templates": 0.2912464737892151,
+    "mlp_original": 0.6161177158355713,
+    "mlp_permuted_as_is": 0.02341371960937977,
+    "mlp_permuted_undone": 0.5593292713165283
+  }
+}

@@ -3,6 +3,9 @@
 import json
 import os
 
+import matplotlib
+matplotlib.use("Agg")  # write figures to files, never open windows
+import matplotlib.pyplot as plt
 import torch
 import torch.nn.functional as F
 from torch.utils.data import DataLoader
@@ -56,6 +59,23 @@ def load_json(path):
 def fmt_mean_std_tex(values, scale=100.0, digits=1):
     """Same as fmt_mean_std, with the LaTeX $\\pm$ (for the table_*.tex files)."""
     return fmt_mean_std(values, scale, digits).replace("±", r"$\pm$")
+
+
+def write_table(path, columns, header, rows):
+    """Write a LaTeX (booktabs) table: `columns` is the column spec, e.g. 'l c c'."""
+    lines = [r"\begin{tabular}{" + columns + "}", r"\toprule", " & ".join(header) + r" \\",
+             r"\midrule", *(" & ".join(row) + r" \\" for row in rows),
+             r"\bottomrule", r"\end{tabular}", ""]
+    with open(path, "w") as f:
+        f.write("\n".join(lines))
+
+
+def save_figure(fig, path, dpi=150):
+    """Save a matplotlib figure as path.pdf (for the report) and path.png, then close it."""
+    fig.tight_layout()
+    fig.savefig(path + ".pdf")
+    fig.savefig(path + ".png", dpi=dpi)
+    plt.close(fig)
 
 
 def classification_loaders(data, batch_size, flip=False):
