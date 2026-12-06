@@ -109,7 +109,72 @@ permuted input $Px$, the first layer $W' = WP^{-1}$ gives $W'Px = Wx$, so after 
 consistently permuted images the MLP can reach the same solution. Q2.4 indeed shows similar
 test accuracy after retraining.
 
-\paragraph{Q1.2.} Your answer.
+\paragraph{Q1.2.}
+\emph{(a)} Since $\tanh$ acts coordinatewise,
+$\partial h_{t,i}/\partial a_{t,j}=(1-h_{t,i}^2)\delta_{ij}$.
+Also $\partial a_t/\partial h_{t-1}=W$, so the chain rule gives
+\begin{equation*}
+J_t := \frac{\partial h_t}{\partial h_{t-1}} = D_tW,
+\qquad D_t := \operatorname{diag}(1-h_t\odot h_t).
+\end{equation*}
+For $k<T$, applying the chain rule through time yields the ordered product
+\begin{equation*}
+P_{T,k} := \frac{\partial h_T}{\partial h_k}
+= J_TJ_{T-1}\cdots J_{k+1}
+= D_TW D_{T-1}W\cdots D_{k+1}W.
+\end{equation*}
+The factor nearest to $h_k$, $J_{k+1}$, is on the right. With column-vector
+gradients, the signal from the loss at $h_T$ reaches $h_k$ as
+$\nabla_{h_k}L=P_{T,k}^{\mathsf T}\nabla_{h_T}L$.
+
+\emph{(b)} Every diagonal entry of $D_t$ lies in $[0,1]$, hence
+$\|D_t\|_2=\max_i(1-h_{t,i}^2)\leq 1$. By submultiplicativity of the spectral norm,
+\begin{equation*}
+\left\|\frac{\partial h_T}{\partial h_k}\right\|_2
+\leq \prod_{t=k+1}^{T}\|D_tW\|_2
+\leq \prod_{t=k+1}^{T}\|D_t\|_2\|W\|_2
+\leq \sigma_{\max}(W)^{T-k}.
+\end{equation*}
+If $\sigma_{\max}(W)<1$, this bound decays exponentially with $T-k$: the gradient
+signal from $T$ vanishes as it propagates to earlier states. In particular,
+$\|\nabla_{h_k}L\|_2\leq\sigma_{\max}(W)^{T-k}\|\nabla_{h_T}L\|_2$.
+Saturation of $\tanh$ can shrink it further. Conversely, an upper bound greater
+than one alone does not prove that the nonlinear RNN's gradients explode.
+
+For the linear recurrence $h_t=Wh_{t-1}$, the Jacobian is $W^{T-k}$.
+Because $W$ is symmetric, it has an orthogonal eigendecomposition
+$W=Q\Lambda Q^{\mathsf T}$, so
+\begin{equation*}
+\left\|\frac{\partial h_T}{\partial h_k}\right\|_2
+=\|Q\Lambda^{T-k}Q^{\mathsf T}\|_2
+=\max_i|\lambda_i(W)|^{T-k}.
+\end{equation*}
+An eigenvalue with absolute value greater than one therefore makes this norm
+grow exponentially. Gradient components in the corresponding eigendirection
+are amplified; this does not mean that every gradient vector must grow.
+Gradient norm clipping, $g\leftarrow\tau g/\max(\tau,\|g\|_2)$ for $\tau>0$,
+caps the gradient norm and limits the effect of exploding gradients. It leaves
+small gradients unchanged, so it cannot recover a signal already lost through
+repeated contractions.
+
+\emph{(c)} Holding the gates and candidates fixed as requested, the direct
+cell-state path has $\partial c_t/\partial c_{t-1}=\operatorname{diag}(f_t)$.
+Therefore
+\begin{equation*}
+\frac{\partial c_T}{\partial c_k}
+=\operatorname{diag}(f_T)\cdots\operatorname{diag}(f_{k+1})
+=\operatorname{diag}\!\left(
+\prod_{t=k+1}^{T}f_{t,1},\ldots,\prod_{t=k+1}^{T}f_{t,d}\right).
+\end{equation*}
+If a coordinate's forget gates stay close to one, its product can stay close
+to one over many steps, preserving the gradient along this path. Unlike the
+vanilla RNN path, it does not repeatedly multiply by $W$ and $\tanh$ derivatives.
+The forget gate is a sigmoid, so a positive bias shifts its initial outputs
+towards one, favouring memory retention and gradient flow at the start of training.
+This mitigates rather than eliminates vanishing gradients: products of forget
+gates below one can still decay. The expression above is for the frozen-gate
+path only; the full LSTM derivative also contains the paths through $h_{t-1}$
+that the question asks us to ignore.
 
 
 \section*{Part 2: Image Classification with MLPs and CNNs}
