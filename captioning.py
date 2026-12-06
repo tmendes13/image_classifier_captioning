@@ -1,4 +1,5 @@
-"""Shared code for Part 3 (image captioning): tokenizer, vocabulary, model, loss and decoding."""
+"""Shared code for Part 3 (image captioning): tokenizer, vocabulary, model, loss, training,
+decoding and caption metrics."""
 
 import math
 import re
@@ -8,7 +9,16 @@ import torch
 import torch.nn.functional as F
 from torch import nn
 
+from torch.utils.data import DataLoader
+
+from common import build_mlp
+from data import caption_loaders, channel_stats, image_loaders
+from metrics import bleu4, class_mention_accuracy, distinct_ngrams
+from train import set_seed, train
+
 PAD, BOS, EOS, UNK = "<pad>", "<bos>", "<eos>", "<unk>"
+MIN_COUNT = 5  # Q3.1: tokens seen fewer than 5 times in the training captions become <unk>
+MAX_LEN = 20   # longest generated caption; 95% of the training captions have at most 15 tokens
 
 
 def tokenize(text):
@@ -102,18 +112,97 @@ def loss_and_perplexity(model, loader, pad_id):
 
 
 @torch.no_grad()
-def greedy_decode(model, images, vocab, max_len=20):
+def greedy_decode(model, images, vocab, max_len=MAX_LEN):
     """Most likely next word at every step, for a batch of images. Returns lists of words."""
     was_training = model.training
     model.eval()
     state = model.initial_state(images)
     tokens = torch.full((len(images),), vocab.bos_id, device=images.device)
+    finished = torch.zeros(len(images), dtype=torch.bool, device=images.device)
     generated = []
     for _ in range(max_len):
         log_probs, state = model.step(tokens, state)
         tokens = log_probs.argmax(-1)
         generated.append(tokens)
-        if (torch.stack(generated, 1) == vocab.eos_id).any(1).all():
+        finished |= tokens == vocab.eos_id
+        if finished.all():  # every caption has produced <eos> (decode cuts at the first one)
             break
     model.train(was_training)
     return [vocab.decode(ids) for ids in torch.stack(generated, 1).tolist()]
+
+
+def caption_data(data, batch_size):
+    """Vocabulary and two kinds of loaders, with images normalized by the training statistics:
+    - captions[split]: (images, padded captions), one item per (image, caption) pair, for the
+      loss and perplexity. "train" is shuffled (for training); "train_eval" is the same training
+      pairs, unshuffled, to measure the training loss after each epoch.
+    - images[split]: (images, labels), one item per image, to generate one caption per image
+      and compare it with its 5 references (BLEU-4)."""
+    vocab = Vocabulary(data["train"]["captions"], MIN_COUNT)
+    mean, std = channel_stats(data["train"]["images"])
+    train, validation, test = caption_loaders(data, vocab.encode, vocab.pad_id, batch_size,
+                                              mean=mean, std=std)
+    # Its own generator, so that evaluating it never changes the training random state.
+    train_eval = DataLoader(train.dataset, batch_size=256, collate_fn=train.collate_fn,
+                            generator=torch.Generator().manual_seed(0))
+    captions = {"train": train, "train_eval": train_eval, "validation": validation, "test": test}
+    _, val_images, test_images = image_loaders(data, 256, mean, std)
+    return vocab, captions, {"validation": val_images, "test": test_images}
+
+
+def references(captions):
+    """Tokenized reference captions (5 per image), the format that bleu4 expects."""
+    return [[tokenize(c) for c in image_captions] for image_captions in captions]
+
+
+def mlp_encoder(config):
+    """The Part 2 MLP described by `config`, without its output layer: image -> vector of size
+    hidden_sizes[-1]. Returns (encoder, feature_dim)."""
+    return build_mlp(config).net[:-1], config["hidden_sizes"][-1]
+
+
+def train_captioner(config, seed, make_encoder, vocab, captions, verbose=True):
+    """Train a Captioner with Adam and teacher forcing on captions["train"], with early stopping
+    on the validation loss. make_encoder() -> (encoder, feature_dim). Returns the model, restored
+    to its best epoch, and the history of the skeleton loop plus the loss per real token, in eval
+    mode, on the training and validation sets after every epoch."""
+    set_seed(seed)  # fixes the initialization and the order of the training mini-batches
+    encoder, feature_dim = make_encoder()
+    model = Captioner(encoder, feature_dim, len(vocab), config["embed_dim"], config["hidden_dim"],
+                      vocab.pad_id)
+    optimizer = torch.optim.Adam([p for p in model.parameters() if p.requires_grad],
+                                 lr=config["lr"])
+    losses = {"train": [], "validation": []}
+
+    def validation_score(model):
+        """Called by train() after every epoch, in eval mode. train() keeps the epoch with the
+        highest score, so the score is minus the validation loss (the lowest loss is also the
+        lowest perplexity)."""
+        for split in losses:
+            split_loader = captions["train_eval" if split == "train" else split]
+            losses[split].append(loss_and_perplexity(model, split_loader, vocab.pad_id)[0])
+        return -losses["validation"][-1]
+
+    history = train(model, optimizer, lambda m, batch: caption_loss(m, batch, vocab.pad_id),
+                    captions["train"], validation_score, epochs=config["epochs"],
+                    patience=config["patience"], grad_clip=config["grad_clip"], verbose=verbose)
+    history["eval_train_loss"], history["val_loss"] = losses["train"], losses["validation"]
+    return model, history
+
+
+def generate(model, image_loader, vocab, decode=greedy_decode, **kwargs):
+    """Captions (lists of words) for all the images of a loader, in order. `decode` is greedy
+    decoding by default; Q3.4 passes beam search instead."""
+    device = next(model.parameters()).device
+    return [caption for images, _ in image_loader
+            for caption in decode(model, images.to(device), vocab, **kwargs)]
+
+
+def caption_metrics(hypotheses, refs, labels):
+    """BLEU-4, class mention accuracy, average length and diversity of generated captions."""
+    return {"bleu4": bleu4(hypotheses, refs),
+            "class_mention": class_mention_accuracy(hypotheses, labels),
+            "avg_length": torch.tensor([len(h) for h in hypotheses], dtype=torch.float64)
+            .mean().item(),
+            "distinct1": distinct_ngrams(hypotheses, 1),
+            "distinct2": distinct_ngrams(hypotheses, 2)}

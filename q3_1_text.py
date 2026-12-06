@@ -16,16 +16,14 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import torch
 import torch.nn.functional as F
-
 from torch import nn
 
-from captioning import Captioner, Vocabulary, caption_loss, tokenize
+from captioning import MIN_COUNT, Captioner, Vocabulary, caption_loss, tokenize
 from common import save_figure, save_json, write_table
 from data import caption_loaders, channel_stats
 from load_data import SPLITS, load_coco_dominant10
 from train import set_seed
 
-MIN_COUNT = 5                  # words seen fewer than 5 times in training become <unk>
 THRESHOLDS = [1, 2, 3, 5, 10]  # alternatives reported for comparison
 
 

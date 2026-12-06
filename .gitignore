@@ -12,3 +12,6 @@ results/*_quick/
 *.synctex.gz
 *.fdb_latexmk
 *.fls
+
+# Model checkpoints (not submitted)
+checkpoints/
