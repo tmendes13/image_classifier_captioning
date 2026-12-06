@@ -25,8 +25,9 @@ The second command downloads the dataset (about 80 MB) into `data/`. Part 2 runs
 | `q2_3_study.py` | Group | Q2.3: controlled depth, width and dropout study, per-class accuracy and confusion matrix |
 | `q2_4_inductive.py` | Group | Q2.4: first-layer weights as images, shifted test images, pixel permutation |
 | `CNN.py` | Group | Q2.5: CNN |
-| `captioning.py` | Group | Part 3: tokenizer, vocabulary, captioning model, loss and decoding |
+| `captioning.py` | Group | Part 3: tokenizer, vocabulary, captioning model, loss, training, decoding and caption metrics |
 | `q3_1_text.py` | Group | Q3.1: vocabulary, `<unk>` rate, caption lengths and padding |
+| `q3_2_captioner.py` | Group | Q3.2: MLP encoder + GRU decoder, loss/perplexity curves, BLEU-4, example captions |
 | `report/` | Group | Report (`main.tex`, `references.bib`) |
 
 Changes to the skeleton code: none.
@@ -41,12 +42,20 @@ Changes to the skeleton code: none.
 | Q2.4 | `python q2_4_inductive.py` | About 20 min | 0, 1, 2 |
 | Q2.5 | `python CNN.py` | | 0, 1, 2 |
 | Q3.1 | `python q3_1_text.py` | Under a minute | — |
+| Q3.2 | `python q3_2_captioner.py` | About 10 min on a GPU; several hours on a CPU | 0, 1, 2 |
 
 Q2.1 to Q2.4 write `results.json`, LaTeX tables (`table_*.tex`) and figures to
 `results/<question>/`; Q2.5 writes its learning curves to `results/q2_5/`. Run the questions in
 order: Q2.2 compares with the Q2.1 results, Q2.3 reads `results/q2_2/best_config.json`, and
 Q2.4 reads the selected configurations of Q2.1 and Q2.2 (`results/q2_*/best_config.json`). Q2.2 and Q2.4 accept `--quick` (two epochs) to check that the
 code runs.
+
+Q3.2 reads the encoder architecture selected in Q2.2 (`results/q2_2/best_config.json`) and
+saves the model of its first seed, with its vocabulary, to `checkpoints/` (used by Q3.4; not
+submitted). Q3.2 accepts `--quick` (two epochs, no checkpoint). We ran Q3.2 on a Google Colab
+T4 GPU; on a CPU the same command takes several hours, and GPU and CPU runs can differ
+slightly. Loaded on a CPU, the saved seed-0 model gives the same validation loss and BLEU-4 as
+on the GPU.
 
 All model selection uses the validation set; the test set is used only to report the final
 results. Results are mean ± sample standard deviation (n − 1) over seeds 0, 1 and 2, computed

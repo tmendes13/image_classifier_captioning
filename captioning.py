@@ -12,7 +12,7 @@ from torch import nn
 from torch.utils.data import DataLoader
 
 from common import build_mlp
-from data import caption_loaders, channel_stats, image_loaders
+from data import caption_loaders, channel_stats
 from metrics import bleu4, class_mention_accuracy, distinct_ngrams
 from train import set_seed, train
 
@@ -133,21 +133,18 @@ def greedy_decode(model, images, vocab, max_len=MAX_LEN):
 
 def caption_data(data, batch_size):
     """Vocabulary and two kinds of loaders, with images normalized by the training statistics:
-    - captions[split]: (images, padded captions), one item per (image, caption) pair, for the
-      loss and perplexity. "train" is shuffled (for training); "train_eval" is the same training
-      pairs, unshuffled, to measure the training loss after each epoch.
+    - captions[split]: (images, padded captions), one item per (image, caption) pair, for
+      training and for the loss and perplexity (only "train" is shuffled).
     - images[split]: (images, labels), one item per image, to generate one caption per image
       and compare it with its 5 references (BLEU-4)."""
     vocab = Vocabulary(data["train"]["captions"], MIN_COUNT)
     mean, std = channel_stats(data["train"]["images"])
     train, validation, test = caption_loaders(data, vocab.encode, vocab.pad_id, batch_size,
                                               mean=mean, std=std)
-    # Its own generator, so that evaluating it never changes the training random state.
-    train_eval = DataLoader(train.dataset, batch_size=256, collate_fn=train.collate_fn,
-                            generator=torch.Generator().manual_seed(0))
-    captions = {"train": train, "train_eval": train_eval, "validation": validation, "test": test}
-    _, val_images, test_images = image_loaders(data, 256, mean, std)
-    return vocab, captions, {"validation": val_images, "test": test_images}
+    captions = {"train": train, "validation": validation, "test": test}
+    images = {split: DataLoader(captions[split].dataset.image_dataset, batch_size=256)
+              for split in ("validation", "test")}  # reuses the normalized images
+    return vocab, captions, images
 
 
 def references(captions):
@@ -164,29 +161,24 @@ def mlp_encoder(config):
 def train_captioner(config, seed, make_encoder, vocab, captions, verbose=True):
     """Train a Captioner with Adam and teacher forcing on captions["train"], with early stopping
     on the validation loss. make_encoder() -> (encoder, feature_dim). Returns the model, restored
-    to its best epoch, and the history of the skeleton loop plus the loss per real token, in eval
-    mode, on the training and validation sets after every epoch."""
+    to its best epoch, and the history of the skeleton loop plus the validation loss per real
+    token after every epoch."""
     set_seed(seed)  # fixes the initialization and the order of the training mini-batches
     encoder, feature_dim = make_encoder()
     model = Captioner(encoder, feature_dim, len(vocab), config["embed_dim"], config["hidden_dim"],
                       vocab.pad_id)
     optimizer = torch.optim.Adam([p for p in model.parameters() if p.requires_grad],
                                  lr=config["lr"])
-    losses = {"train": [], "validation": []}
 
     def validation_score(model):
-        """Called by train() after every epoch, in eval mode. train() keeps the epoch with the
-        highest score, so the score is minus the validation loss (the lowest loss is also the
-        lowest perplexity)."""
-        for split in losses:
-            split_loader = captions["train_eval" if split == "train" else split]
-            losses[split].append(loss_and_perplexity(model, split_loader, vocab.pad_id)[0])
-        return -losses["validation"][-1]
+        """train() keeps the epoch with the highest score, so the score is minus the validation
+        loss (the lowest loss is also the lowest perplexity)."""
+        return -loss_and_perplexity(model, captions["validation"], vocab.pad_id)[0]
 
     history = train(model, optimizer, lambda m, batch: caption_loss(m, batch, vocab.pad_id),
                     captions["train"], validation_score, epochs=config["epochs"],
                     patience=config["patience"], grad_clip=config["grad_clip"], verbose=verbose)
-    history["eval_train_loss"], history["val_loss"] = losses["train"], losses["validation"]
+    history["val_loss"] = [-score for score in history["val_score"]]
     return model, history
 
 

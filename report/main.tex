@@ -359,7 +359,50 @@ the GRU is causal and the padding always comes after \texttt{<eos>}, it cannot c
 predictions at real positions. We check this on a padded batch: the loss equals the mean
 cross-entropy over the non-padding targets.
 
-\paragraph{Q3.2.} Your answer.
+\paragraph{Q3.2.}
+The image encoder is the MLP selected in Q2.2 (two ReLU layers of 512 units, dropout 0.5)
+without its output layer, initialized at random and trained jointly with the decoder. Its
+512-dimensional output goes through a linear layer and a tanh to become the initial hidden
+state of a GRU with 512 units, which reads 256-dimensional word embeddings; a linear layer maps
+each hidden state to scores over the 2,184 tokens (9.68M parameters in total). We train with
+teacher forcing and the token-level cross-entropy of Q3.1, using Adam, batch 64, gradient norm
+clipped at 5, and early stopping with patience 3 on the validation loss (the best epoch is
+restored). Between learning rates $3\cdot10^{-4}$ and $10^{-3}$, chosen on seed 0, the first
+gave the lower validation loss (2.491 against 2.548); the seed-0 run is reused and seeds 1 and
+2 are trained with it. Captions are generated greedily, up to 20 tokens.
+
+Figure~\ref{fig:q32} shows the curves. The validation loss drops quickly in the first four
+epochs and then flattens, reaching its minimum at epochs 9, 10 and 11, after which it starts
+to rise, while the training loss keeps going down (to 1.95--2.04 at each seed's final epoch):
+the model starts to overfit late, and early stopping keeps the best epoch.
+Table~\ref{tab:q32} gives the final loss, perplexity and BLEU-4; the three seeds are almost
+identical, and validation and test agree.
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=0.72\linewidth]{q3_2/curves.pdf}
+\caption{Q3.2: loss and perplexity per epoch (mean over seeds 0--2; dotted: best epoch of each
+seed). Training: running mean over each epoch's mini-batches, with dropout on.}
+\label{fig:q32}
+\end{figure}
+
+\begin{table}[ht]
+\centering
+\input{\res/q3_2/table_results.tex}
+\caption{Q3.2: loss, perplexity and greedy BLEU-4 of the MLP captioner (seeds 0--2).}
+\label{tab:q32}
+\end{table}
+
+Generated test captions average 11.1 tokens, close to the references, but over the 1,000 test
+images each model uses only 72--85 distinct tokens and 149--185 distinct bigrams
+(Figure~\ref{fig:q32ex}, Appendix, shows 8 test images). The model does learn some
+image--sentence associations: a train on its tracks gets \emph{``a train is on a track near a
+building''}. But the same sentence is also given to two different pictures of buses, and only
+$25.5 \pm 1.0\%$ of the test captions name the labelled class. Other errors swap the main
+object, as an elephant behind a fence that becomes \emph{``a man riding a horse in a field''}.
+BLEU-4 does not penalize such swaps much: \emph{``a giraffe standing in a field with trees in the
+background''}, for an elephant, scores 63.4 sentence BLEU-4, because \emph{``standing in a
+field''} and \emph{``with trees in the background''} match two different references.
 
 \paragraph{Q3.3.} Your answer.
 
@@ -378,6 +421,20 @@ cross-entropy over the non-padding targets.
 \clearpage
 \newpage
 \appendix
+
+\section*{Appendix: Additional Figures}
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=\linewidth]{q3_2/examples.pdf}
+\caption{Q3.2: greedy captions of the seed-0 model (``gen'') and the first reference (``ref'')
+for 8 test images. Top: the 4 test captions with the highest sentence BLEU-4. Bottom: the first 4
+remaining test images whose caption does not name their class. The test set was used only to illustrate,
+after the model was fixed.}
+\label{fig:q32ex}
+\end{figure}
+
+\clearpage
 
 
 \section*{Appendix: Collaboration and AI Use Declaration Checklist}
