@@ -1,0 +1,85 @@
+{
+  "min_count": 5,
+  "vocab_size": 2184,
+  "thresholds": [
+    {
+      "min_count": 1,
+      "vocab_size": 6550,
+      "val_unk_fraction": 0.008666293534583928
+    },
+    {
+      "min_count": 2,
+      "vocab_size": 3853,
+      "val_unk_fraction": 0.013504974091393286
+    },
+    {
+      "min_count": 3,
+      "vocab_size": 2937,
+      "val_unk_fraction": 0.017458970516547205
+    },
+    {
+      "min_count": 5,
+      "vocab_size": 2184,
+      "val_unk_fraction": 0.023290663874194307
+    },
+    {
+      "min_count": 10,
+      "vocab_size": 1443,
+      "val_unk_fraction": 0.035206817484247206
+    }
+  ],
+  "val_unk_fraction": 0.023290663874194307,
+  "train_token_coverage": 0.9804944388047844,
+  "length_stats": {
+    "train": {
+      "captions": 32500,
+      "mean": 11.154215384615384,
+      "std": 2.469451329170841,
+      "median": 11.0,
+      "p95": 15.0,
+      "min": 7.0,
+      "max": 53.0
+    },
+    "validation": {
+      "captions": 5000,
+      "mean": 11.0774,
+      "std": 2.2320406898460483,
+      "median": 11.0,
+      "p95": 15.0,
+      "min": 7.0,
+      "max": 27.0
+    },
+    "test": {
+      "captions": 5000,
+      "mean": 11.0546,
+      "std": 2.338870005489939,
+      "median": 11.0,
+      "p95": 15.0,
+      "min": 7.0,
+      "max": 43.0
+    }
+  },
+  "train_padding_fraction": 0.4211766235032251,
+  "most_frequent_words": [
+    "a",
+    ".",
+    "the",
+    "on",
+    "in",
+    "of",
+    "is",
+    "with",
+    "and",
+    "to",
+    "an",
+    "train",
+    "standing",
+    "cat",
+    "dog",
+    "bus",
+    "two",
+    "next",
+    "parked",
+    "truck"
+  ]
+}

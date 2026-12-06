@@ -1,6 +1,6 @@
 # Deep Learning 2026-27: Course Project (Group 51)
 
-Image classification (Part 2) on COCO-Dominant10-64. The report is in `report/main.tex`.
+Image classification (Part 2) and image captioning (Part 3) on COCO-Dominant10-64. The report is in `report/main.tex`.
 
 ## Setup
 
@@ -25,6 +25,8 @@ The second command downloads the dataset (about 80 MB) into `data/`. Part 2 runs
 | `q2_3_study.py` | Group | Q2.3: controlled depth, width and dropout study, per-class accuracy and confusion matrix |
 | `q2_4_inductive.py` | Group | Q2.4: first-layer weights as images, shifted test images, pixel permutation |
 | `CNN.py` | Group | Q2.5: CNN |
+| `captioning.py` | Group | Part 3: tokenizer, vocabulary, captioning model, loss and decoding |
+| `q3_1_text.py` | Group | Q3.1: vocabulary, `<unk>` rate, caption lengths and padding |
 | `report/` | Group | Report (`main.tex`, `references.bib`) |
 
 Changes to the skeleton code: none.
@@ -38,6 +40,7 @@ Changes to the skeleton code: none.
 | Q2.3 | `python q2_3_study.py` | About 35 min | 0, 1, 2 |
 | Q2.4 | `python q2_4_inductive.py` | About 20 min | 0, 1, 2 |
 | Q2.5 | `python CNN.py` | | 0, 1, 2 |
+| Q3.1 | `python q3_1_text.py` | Under a minute | — |
 
 Q2.1 to Q2.4 write `results.json`, LaTeX tables (`table_*.tex`) and figures to
 `results/<question>/`; Q2.5 writes its learning curves to `results/q2_5/`. Run the questions in

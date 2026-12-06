@@ -271,7 +271,28 @@ permutation undone.}
 
 \section*{Part 3: Image Captioning with an RNN Decoder}
 
-\paragraph{Q3.1.} Your answer.
+\paragraph{Q3.1.}
+Our tokenizer lowercases each caption and splits it into runs of letters and digits and single
+punctuation marks (\texttt{"A dog, on the grass."} becomes \texttt{a dog , on the grass .}).
+The vocabulary is built from the 32,500 training captions only. Tokens seen fewer than five
+times map to \texttt{<unk>}; with \texttt{<pad>}, \texttt{<bos>}, \texttt{<eos>} and
+\texttt{<unk>} (ids 0--3) this gives 2,184 entries, which still cover 98.05\% of the training
+token occurrences. On the validation captions, 1,290 of 55,387 tokens (2.33\%, punctuation
+included, special tokens excluded) become \texttt{<unk>}. The threshold is a trade-off: keeping
+every training token gives 6,550 entries and 0.87\% \texttt{<unk>}, while a threshold of 10
+gives 1,443 entries and 3.52\%. We did not tune it for caption quality. Training captions have
+$11.2 \pm 2.5$ tokens (median 11, 95th percentile 15, range 7--53), and validation and test
+captions are very similar ($11.1$ on average).
+\texttt{encode} wraps each caption in \texttt{<bos>} and \texttt{<eos>}. The provided loaders
+use one item per (image, caption) pair, so every image appears five times per epoch, and they
+right-pad each mini-batch with \texttt{<pad>} to its longest caption. With batch 64, 42.1\% of
+the positions of a training epoch are padding. The decoder reads the caption without its last
+token and predicts it without \texttt{<bos>}. The cross-entropy uses
+\texttt{ignore\_index}$=$\texttt{<pad>}, so padded targets add nothing to the sum and are not
+counted in the mean, while \texttt{<eos>} is a target and the model learns when to stop. Since
+the GRU is causal and the padding always comes after \texttt{<eos>}, it cannot change the
+predictions at real positions. We check this on a padded batch: the loss equals the mean
+cross-entropy over the non-padding targets.
 
 \paragraph{Q3.2.} Your answer.
 
