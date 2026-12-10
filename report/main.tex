@@ -406,7 +406,91 @@ field''} and \emph{``with trees in the background''} match two different referen
 
 \paragraph{Q3.3.} Your answer.
 
-\paragraph{Q3.4.} Your answer.
+\paragraph{Q3.4.}
+\emph{(a)} We decode the saved seed-0 MLP--GRU captioner of Q3.2 on CPU,
+keeping its weights, vocabulary, image normalization and 20-token generation limit fixed.
+Its greedy metrics and eight saved example captions match the original Q3.2 run exactly.
+At each step we retain the $B$ highest-scoring extensions of the active prefixes, for
+$B\in\{1,3,5\}$, using cumulative log-probability for pruning. Extensions ending in
+\texttt{<eos>} are stored separately and never extended. We compare two final rankings of
+the completed captions:
+\begin{equation*}
+s(y)=\sum_{t=1}^{L}\log p(y_t\mid y_{<t},x),
+\qquad
+s_{\mathrm{norm}}(y)=\frac{s(y)}{L},
+\end{equation*}
+where $L$ counts predicted tokens including \texttt{<eos>} but not \texttt{<bos>}.
+If no caption finishes within the limit, we rank the remaining truncated prefixes instead.
+With $B=1$ the search follows the greedy path, so its captions are reused for both rankings.
+Table~\ref{tab:q34a} compares corpus BLEU-4, average decoded length (special tokens excluded),
+and distinct word and bigram counts over the same 1,000 images in each split. These results
+are for one fixed checkpoint, rather than averages over seeds.
+
+\begin{table}[ht]
+\centering
+\small
+\input{\res/q3_4/table_decoding.tex}
+\caption{Q3.4(a): decoding comparison for the same saved Q3.2 seed-0 model.
+Words and bigrams are distinct counts over all generated captions in each split.}
+\label{tab:q34a}
+\end{table}
+
+With raw scores, $B=5$ gives the highest validation BLEU-4 (10.92 versus 9.09 for greedy),
+and raises test BLEU-4 from 8.22 to 9.60, while shortening the average test caption from
+10.90 to 10.10 tokens. Length normalization at $B=5$ increases test length to 11.53 tokens,
+distinct words from 84 to 95 and bigrams from 175 to 198; test BLEU-4 also rises slightly
+to 9.74, although validation BLEU-4 drops to 10.75. Its benefit is not uniform: at $B=3$,
+normalization increases test diversity from 86 words/179 bigrams to 92/198 but reduces
+BLEU-4 from 9.04 to 8.57. Increasing the raw beam from 3 to 5 improves BLEU-4 while slightly
+reducing diversity. Thus a wider search costs more computation and need not produce more
+varied captions; length normalization counters the short-caption preference but can trade
+BLEU-4 for longer, more diverse outputs. The highest validation score favours raw $B=5$;
+the test results are reported for all settings without using them to select a configuration.
+
+\emph{(b)} \emph{(i)} Fix an image $x$ and vocabulary
+$\{a,b,\texttt{<eos>}\}$. Define the next-token probabilities, conditioned on $x$ and
+the prefix in each row, as follows:
+\begin{center}
+\begin{tabular}{l c c c}
+\toprule
+Prefix & $p(a)$ & $p(b)$ & $p(\texttt{<eos>})$ \\
+\midrule
+Empty & 0.60 & 0.35 & 0.05 \\
+$a$ & 0.25 & 0.25 & 0.50 \\
+$b$ & 0.005 & 0.005 & 0.99 \\
+Any prefix of at least two words & 0.05 & 0.05 & 0.90 \\
+\bottomrule
+\end{tabular}
+\end{center}
+Greedy first chooses $a$ and then \texttt{<eos>}, giving
+\begin{equation*}
+p(a,\texttt{<eos>}\mid x)=0.60\cdot0.50=0.30,
+\qquad
+p(b,\texttt{<eos>}\mid x)=0.35\cdot0.99=0.3465>0.30.
+\end{equation*}
+The caption consisting only of \texttt{<eos>} has probability 0.05. Any caption with
+at least two ordinary words has a two-word prefix of probability at most
+$0.60\cdot0.25=0.15$, and subsequent factors cannot increase it. Thus
+$(b,\texttt{<eos>})$ is the most probable caption, which greedy misses by committing
+to the locally more probable first word.
+
+\emph{(ii)} By the chain rule, extending any unfinished prefix gives
+\begin{equation*}
+p(y_{1:t+1}\mid x)
+=p(y_{1:t}\mid x)\,p(y_{t+1}\mid y_{1:t},x)
+\leq p(y_{1:t}\mid x),
+\end{equation*}
+because every conditional probability lies in $[0,1]$. Each extra factor can therefore
+reduce probability; equivalently, each extra log-probability is non-positive. Maximizing
+the raw product can favour early termination and short captions. This is a tendency:
+arbitrary finished captions can have different prefixes and termination probabilities.
+Length normalization ranks $s(y)/L$, or equivalently the geometric mean
+$p(y\mid x)^{1/L}$, where $L$ includes \texttt{<eos>}. If every predicted token has
+probability $q\in(0,1)$, the raw score is $q^L$, which decreases with length, whereas
+the normalized log-score is $L\log(q)/L=\log(q)$, independent of length. This reduces
+the cumulative length penalty and can favour longer captions with better average
+token probabilities, while remaining a decoding heuristic rather than a guarantee of
+higher BLEU-4.
 
 
 % Part 4 (bonus) is not attempted, so the page limit is 8 pages.

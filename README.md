@@ -28,6 +28,7 @@ The second command downloads the dataset (about 80 MB) into `data/`. Part 2 runs
 | `captioning.py` | Group | Part 3: tokenizer, vocabulary, captioning model, loss, training, decoding and caption metrics |
 | `q3_1_text.py` | Group | Q3.1: vocabulary, `<unk>` rate, caption lengths and padding |
 | `q3_2_captioner.py` | Group | Q3.2: MLP encoder + GRU decoder, loss/perplexity curves, BLEU-4, example captions |
+| `q3_4_decoding.py` | Group | Q3.4(a): greedy vs beam search (1, 3, 5), raw and length-normalized scores; no training |
 | `report/` | Group | Report (`main.tex`, `references.bib`) |
 
 Changes to the skeleton code: none.
@@ -43,6 +44,7 @@ Changes to the skeleton code: none.
 | Q2.5 | `python CNN.py` | | 0, 1, 2 |
 | Q3.1 | `python q3_1_text.py` | Under a minute | — |
 | Q3.2 | `python q3_2_captioner.py` | About 10 min on a GPU; several hours on a CPU | 0, 1, 2 |
+| Q3.4(a) | `python q3_4_decoding.py` | Decoding only; no training | Saved Q3.2 seed 0 |
 
 Q2.1 to Q2.4 write `results.json`, LaTeX tables (`table_*.tex`) and figures to
 `results/<question>/`; Q2.5 writes its learning curves to `results/q2_5/`. Run the questions in
@@ -56,6 +58,26 @@ submitted). Q3.2 accepts `--quick` (two epochs, no checkpoint). We ran Q3.2 on a
 T4 GPU; on a CPU the same command takes several hours, and GPU and CPU runs can differ
 slightly. Loaded on a CPU, the saved seed-0 model gives the same validation loss and BLEU-4 as
 on the GPU.
+
+Q3.4(a) loads `checkpoints/q3_2_seed0.pt`. Full checkpoints include the weights, architecture
+and vocabulary. Raw state dictionaries are also accepted: the architecture and frequency
+threshold come from `results/q3_2/results.json`, and the vocabulary is rebuilt deterministically
+from the training captions only.
+If Q3.2 was run on Colab, copy that checkpoint here; it is not included in Git. For another
+location, use `python q3_4_decoding.py --checkpoint PATH`. This command never trains.
+It compares greedy with beam sizes 1, 3 and 5 on validation and test, using both cumulative
+log-probability and log-probability divided by length to rank finished captions. Prefixes
+are always pruned by cumulative log-probability. Ranking length includes `<eos>` and excludes
+`<bos>`; reported average length excludes special tokens. Finished captions are not extended;
+if none finishes within 20 predicted tokens, the remaining truncated prefixes are ranked.
+Beam 1 follows greedy, so its captions are reused for both scores. All settings use the same
+weights, image normalization and length limit. The command writes metrics and captions to
+`results/q3_4/results.json` and the report table to `results/q3_4/table_decoding.tex`.
+The report includes this table and discusses the observed trade-offs. The saved results use
+CPU decoding of the original Q3.2 seed-0 weights; the greedy metrics and all eight saved
+examples match that run exactly. This is a comparison using one fixed checkpoint.
+Optional arguments: `--data-root PATH`, `--out PATH`, `--batch-size N`,
+`--max-len N` (default 20).
 
 All model selection uses the validation set; the test set is used only to report the final
 results. Results are mean ± sample standard deviation (n − 1) over seeds 0, 1 and 2, computed
