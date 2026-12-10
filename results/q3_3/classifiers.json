@@ -1,0 +1,70 @@
+{
+  "mlp": {
+    "config": {
+      "hidden_sizes": [
+        512,
+        512
+      ],
+      "activation": "relu",
+      "dropout": 0.5,
+      "optimizer": "adam",
+      "lr": 0.0003,
+      "weight_decay": 0.0,
+      "schedule": "constant",
+      "batch_size": 64,
+      "epochs": 30,
+      "patience": 6
+    },
+    "seeds": {
+      "0": {
+        "val_acc": 0.364,
+        "test_acc": 0.303,
+        "best_epoch": 14,
+        "num_parameters": 6559754
+      },
+      "1": {
+        "val_acc": 0.342,
+        "test_acc": 0.277,
+        "best_epoch": 3,
+        "num_parameters": 6559754
+      },
+      "2": {
+        "val_acc": 0.364,
+        "test_acc": 0.311,
+        "best_epoch": 13,
+        "num_parameters": 6559754
+      }
+    }
+  },
+  "cnn": {
+    "config": {
+      "optimizer": "adam",
+      "lr": 0.0003,
+      "weight_decay": 0.0,
+      "schedule": "constant",
+      "batch_size": 64,
+      "epochs": 20,
+      "patience": 5
+    },
+    "seeds": {
+      "0": {
+        "val_acc": 0.524,
+        "test_acc": 0.486,
+        "best_epoch": 4,
+        "num_parameters": 478858
+      },
+      "1": {
+        "val_acc": 0.529,
+        "test_acc": 0.484,
+        "best_epoch": 6,
+        "num_parameters": 478858
+      },
+      "2": {
+        "val_acc": 0.531,
+        "test_acc": 0.486,
+        "best_epoch": 5,
+        "num_parameters": 478858
+      }
+    }
+  }
+}
