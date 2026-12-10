@@ -119,7 +119,7 @@ for ax, key, title, ylabel, scale in (
     for split, label, color in (("test", "testing", "C0"),
                                 ("val", "validation", "C1")):
         values = torch.tensor([history[f"{split}_{key}"] for history in histories],
-                              dtype=torch.float64) * scale
+                              dtype=torch.float64) * scale 
         mean, std = values.mean(0), values.std(0)
         epoch_numbers = list(range(1, epochs + 1))
         ax.plot(epoch_numbers, mean.tolist(), label=label, color=color)
