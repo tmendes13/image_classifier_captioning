@@ -28,6 +28,9 @@ The second command downloads the dataset (about 80 MB) into `data/`. Part 2 runs
 | `captioning.py` | Group | Part 3: tokenizer, vocabulary, captioning model, loss, training, decoding and caption metrics |
 | `q3_1_text.py` | Group | Q3.1: vocabulary, `<unk>` rate, caption lengths and padding |
 | `q3_2_captioner.py` | Group | Q3.2: MLP encoder + GRU decoder, loss/perplexity curves, BLEU-4, example captions |
+| `cnn_model.py` | Group | Importable CNN of Q2.5 and the paths of the Q3.3 classifier checkpoints |
+| `q3_3_pretrain.py` | Group | Q3.3: pretrains the MLP and CNN encoders on classification (one per seed) |
+| `q3_3_analysis.py` | Group | Q3.3: MLP vs CNN, frozen vs joint encoders, class mention, linear probe, correlations |
 | `q3_4_decoding.py` | Group | Q3.4(a): greedy vs beam search (1, 3, 5), raw and length-normalized scores; no training |
 | `report/` | Group | Report (`main.tex`, `references.bib`) |
 
@@ -44,6 +47,7 @@ Changes to the skeleton code: none.
 | Q2.5 | `python CNN.py` | | 0, 1, 2 |
 | Q3.1 | `python q3_1_text.py` | Under a minute | — |
 | Q3.2 | `python q3_2_captioner.py` | About 10 min on a GPU; several hours on a CPU | 0, 1, 2 |
+| Q3.3 | `python q3_3_pretrain.py`, then `python q3_3_analysis.py` | GPU recommended | 0, 1, 2 |
 | Q3.4(a) | `python q3_4_decoding.py` | Decoding only; no training | Saved Q3.2 seed 0 |
 
 Q2.1 to Q2.4 write `results.json`, LaTeX tables (`table_*.tex`) and figures to

@@ -18,6 +18,7 @@ and relations.* to results/q3_3/. Usage: python q3_3_analysis.py [--seeds 0 1 2]
 """
 
 import argparse
+import copy
 import os
 
 import matplotlib
@@ -112,7 +113,7 @@ def probe_accuracy(model, data, seed, device, epochs=30):
     set_seed(seed)
     probe = nn.Linear(ftr.shape[1], 10)
     opt = torch.optim.Adam(probe.parameters(), lr=1e-3, weight_decay=1e-4)
-    best = (-1.0, 0.0)
+    best_val, best_state = -1.0, None
     for _ in range(epochs):
         order = torch.randperm(len(ytr))
         for i in range(0, len(ytr), 256):
@@ -123,16 +124,24 @@ def probe_accuracy(model, data, seed, device, epochs=30):
             opt.step()
         with torch.no_grad():
             val = (probe(fva).argmax(1) == yva).double().mean().item()
-            test = (probe(fte).argmax(1) == yte).double().mean().item()
-        if val > best[0]:
-            best = (val, test)
-    return best
+        if val > best_val:  # keep the probe of the best validation epoch
+            best_val, best_state = val, copy.deepcopy(probe.state_dict())
+    probe.load_state_dict(best_state)
+    with torch.no_grad():  # the test set is used once, for the selected probe
+        test = (probe(fte).argmax(1) == yte).double().mean().item()
+    return best_val, test
 
 
 # ----------------------------------------------------------------------------- statistics
+def rank(values):
+    """Ranks 0..n-1; tied values all get the mean of their ranks."""
+    v = torch.tensor(values, dtype=torch.float64)
+    position = v.argsort().argsort().double()  # ties end up in consecutive positions
+    return torch.stack([position[v == value].mean() for value in v])
+
+
 def spearman(x, y):
-    """Spearman rank correlation (average ranks are not used: ties are broken by order)."""
-    rank = lambda v: torch.tensor(v, dtype=torch.float64).argsort().argsort().double()
+    """Spearman rank correlation: the Pearson correlation of the ranks."""
     rx, ry = rank(x), rank(y)
     rx, ry = rx - rx.mean(), ry - ry.mean()
     return ((rx * ry).sum() / (rx.pow(2).sum() * ry.pow(2).sum()).sqrt()).item()
@@ -209,13 +218,13 @@ def main():
                   f"{summary[n]['total_parameters']:,}", pm(summary[n]["validation_bleu4"], 1, 2),
                   pm(summary[n]["test_loss"], 1, 3), pm(summary[n]["test_perplexity"], 1, 2),
                   pm(summary[n]["test_bleu4"], 1, 2)] for n in NAMES])
-    write_table(os.path.join(out, "table_class_mention.tex"), "l c c c c",
+    write_table(os.path.join(out, "table_class_mention.tex"), "l c c c",
                 ["Captioner", r"Classifier acc. (\%)", r"Probe acc. (\%)",
-                 r"Class mention (\%)", "Test BLEU-4"],
+                 r"Class mention (\%)"],
                 [[LABELS[n],
                   pm(summary[n]["classifier_test_acc"], 100, 1) if summary[n]["classifier_test_acc"]
                   else "--", pm(summary[n]["probe_test_acc"], 100, 1),
-                  pm(summary[n]["test_class_mention"], 100, 1), pm(summary[n]["test_bleu4"], 1, 2)]
+                  pm(summary[n]["test_class_mention"], 100, 1)]
                  for n in NAMES])
 
     # ---- relations between the metrics (all 4 x len(seeds) captioners; test set) ----
