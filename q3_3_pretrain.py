@@ -13,7 +13,7 @@ import os
 import torch
 
 from cnn_model import CNN_CONFIG, build_cnn, checkpoint_path, results_dir
-from common import (build_mlp, classification_loaders, evaluate, load_jsona, save_json,
+from common import (build_mlp, classification_loaders, evaluate, load_json, save_json,
                     train_classifier)
 from load_data import load_coco_dominant10
 from train import get_device

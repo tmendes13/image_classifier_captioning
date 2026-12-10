@@ -404,7 +404,61 @@ BLEU-4 does not penalize such swaps much: \emph{``a giraffe standing in a field 
 background''}, for an elephant, scores 63.4 sentence BLEU-4, because \emph{``standing in a
 field''} and \emph{``with trees in the background''} match two different references.
 
-\paragraph{Q3.3.} Your answer.
+\paragraph{Q3.3.}
+\emph{(a)} We compare four captioners with the decoder and training protocol of Q3.2 (learning
+rate chosen on the validation loss of seed 0; $3\cdot10^{-4}$ was selected for all four). The
+\emph{MLP} encoder is the one of Q3.2. The \emph{CNN} encoder is the convolutional part of our
+Q2.5 CNN (two $3\times3$ convolutions with 128 channels, ReLU and max-pooling), whose
+$16\times16\times128$ output we average-pool to $4\times4$ (a 2,048-dimensional vector), to keep
+the layer that initializes the GRU at about 1M parameters; the pooling size was not tuned. A
+\emph{joint} encoder starts from random weights and is trained with the decoder. A \emph{frozen}
+encoder comes from a classifier we trained on the class labels, one per seed (the Q2.2 MLP, and
+the Q2.5 CNN with Adam, learning rate $3\cdot10^{-4}$, at most 20 epochs and early stopping on
+validation accuracy); its weights get no gradient and its dropout stays off. Frozen and joint
+therefore differ in two ways at once: pretraining with labels, and freezing.
+Table~\ref{tab:q33} shows that the CNN encoder is much better than the MLP, in BLEU-4 and in
+perplexity, with less than half the total parameters (its encoder has 151K parameters, against
+6.6M for the MLP). Within each seed, freezing the pretrained encoder raised the test BLEU-4 by
+$1.12 \pm 0.70$ for the MLP and $0.57 \pm 0.55$ for the CNN (positive in all six pairs), but for
+the MLP it also raised the test perplexity, from 12.29 to 12.92. Frozen encoders also gave more
+varied captions: 163 and 189 distinct test tokens, against 79 and 140 for the joint ones. In our
+experiments the CNN was both the better classifier (48.5\% against 29.7\% test accuracy) and the
+better captioner. Within the CNN, however, the joint encoder reaches a higher linear-probe
+accuracy than the frozen one (55.1\% against 51.6\%) without a higher BLEU-4. Over the 12 runs,
+the probe accuracy, the class mention accuracy and BLEU-4 are correlated (Figure~\ref{fig:q33},
+Appendix), but this comes mostly from the gap between the MLP and the CNN groups.
+
+\begin{table}[ht]
+\centering
+{\small\setlength{\tabcolsep}{4pt}
+\input{\res/q3_3/table_captioning.tex}}
+\caption{Q3.3(a): trainable and total parameters, validation BLEU-4 and test loss, perplexity
+and BLEU-4 of the four captioners (greedy decoding; seeds 0--2).}
+\label{tab:q33}
+\end{table}
+
+\emph{(b)} Table~\ref{tab:q33b} adds the class mention accuracy, computed with the provided
+synonym list, next to the test accuracy of the classifier each frozen encoder comes from and of
+a linear probe trained on the encoder features (selected on validation; for the CNN it uses the
+pooled 2,048 features of the captioner, while the classifier reads all 32,768). For the frozen
+encoders the class mention accuracy is close to the classifier accuracy (29.7 and 29.7\% for the
+MLP, 50.1 and 48.5\% for the CNN), and for the joint encoders it is a few points below the probe
+accuracy. The metrics measure different things. Classification and probe accuracy say whether
+the image features separate the ten classes, but nothing about the sentence, and they force a
+single top-1 choice. Class mention only checks that the caption contains an accepted word for
+the class: it ignores the rest of the sentence, misses unlisted synonyms, and also counts a
+caption that names a wrong object as well. BLEU-4 measures $n$-gram overlap with the five
+references, so it rewards common phrasing and scene words even when the object is wrong (the
+giraffe example of Q3.2), and it misses correct captions worded differently.
+
+\begin{table}[ht]
+\centering
+\input{\res/q3_3/table_class_mention.tex}
+\caption{Q3.3(b): test accuracy of the pretrained classifier (frozen encoders only) and of a
+linear probe on the encoder features, and class mention accuracy of the captions (test; seeds
+0--2).}
+\label{tab:q33b}
+\end{table}
 
 \paragraph{Q3.4.} Your answer.
 
@@ -432,6 +486,17 @@ for 8 test images. Top: the 4 test captions with the highest sentence BLEU-4. Bo
 remaining test images whose caption does not name their class. The test set was used only to illustrate,
 after the model was fixed.}
 \label{fig:q32ex}
+\end{figure}
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=0.85\linewidth]{q3_3/relations.pdf}
+\caption{Q3.3: linear-probe accuracy of the encoder against class mention accuracy (left), and
+class mention accuracy against BLEU-4 (right), on test, for the 12 runs (4 captioners $\times$
+3 seeds). Spearman rank correlations over the 12 runs (not independent): 0.71 between probe
+accuracy and class mention, 0.87 between class mention and BLEU-4, and 0.64 between probe
+accuracy and BLEU-4 (not plotted).}
+\label{fig:q33}
 \end{figure}
 
 \clearpage

@@ -661,9 +661,9 @@
     }
   },
   "spearman": {
-    "probe_acc_vs_class_mention": 0.7202797202797203,
+    "probe_acc_vs_class_mention": 0.7145369977051131,
     "class_mention_vs_bleu4": 0.8741258741258742,
-    "probe_acc_vs_bleu4": 0.6573426573426573,
+    "probe_acc_vs_bleu4": 0.6444843508712785,
     "n_points": 12
   }
 }
