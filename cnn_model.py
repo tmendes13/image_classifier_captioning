@@ -1,12 +1,12 @@
-"""Q3.3: importable CNN encoder (same class as in CNN.py, which cannot be imported because it
-trains at import time) and the paths of the pretrained classifier checkpoints."""
+"""CNN architecture shared by Q2.5 and Q3.3, the Q3.3 classification-pretraining
+configuration, and paths of the pretrained classifier checkpoints."""
 
 import os
 
 from torch import nn
 
 CNN_KWARGS = dict(conv_channels=(128, 128), dropout=0.2)
-# Classification training of the CNN (Adam, lr 3e-4, dropout 0.2 as in CNN.py), with early stopping.
+# Q3.3 classifier pretraining; Q2.5 separately uses the selected MLP optimization protocol.
 CNN_CONFIG = {"optimizer": "adam", "lr": 3e-4, "weight_decay": 0.0, "schedule": "constant",
               "batch_size": 64, "epochs": 20, "patience": 5}
 

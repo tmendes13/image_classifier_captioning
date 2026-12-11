@@ -1,136 +1,229 @@
-import copy
-from pathlib import Path
+"""Q2.5: the existing CNN, trained with the Q2.2 protocol and tested as in Q2.4.
+
+Original and fixed-permutation images, seeds 0/1/2. Model selection uses validation;
+test is evaluated only after restoring the selected checkpoint. Completed runs are
+saved individually and reused on restart. No pretrained weights are used.
+Usage: python CNN.py [--seeds 0 1 2] [--condition all] [--threads 8]
+       python CNN.py --report-only
+"""
+
+import argparse
+import os
+import time
 
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import torch
-import torch.nn as nn
-import torch.nn.functional as F
-import torch.optim as optim
-from train import set_seed, to_device
-from data import image_loaders, channel_stats
-from load_data import load_coco_dominant10
 
-class CNN(nn.Module):
-    def __init__(self, in_channels=3, conv_channels=(128, 128), n_classes=10, dropout=0.2, size=64):
-        super().__init__()
-        layers = []
-        c = in_channels
-        for out in conv_channels:
-            layers.append(nn.Conv2d(c, out, kernel_size=3, padding=1))
-            layers.append(nn.ReLU())
-            layers.append(nn.MaxPool2d(2))      # halves height and width
-            c = out
-            size //= 2
-        self.features = nn.Sequential(*layers)
-        self.classifier = nn.Sequential(
-            nn.Flatten(),
-            nn.Dropout(dropout),
-            nn.Linear(c * size * size, n_classes),
-        )
+from cnn_model import CNN, CNN_KWARGS
+from common import (evaluate, fmt_mean_std_tex, load_json, mean_std, save_figure, save_json,
+                    stack_histories, train_classifier, write_table)
+from data import ImageDataset, channel_stats, image_loaders
+from load_data import DEFAULT_ROOT, REVISION, load_coco_dominant10
+from q2_4_inductive import PERM_SEED, SHIFTS, permute_data, shift_curve
+from train import get_device
 
-    def forward(self, x):
-        return self.classifier(self.features(x))
+PROTOCOL_KEYS = ("optimizer", "lr", "weight_decay", "schedule", "batch_size", "epochs", "patience")
+CONDITIONS = ("original", "permuted")
+SHIFT_SETTINGS = {"horizontal": (-1, "zero"), "circular": (-1, "circular"),
+                  "vertical": (-2, "zero")}
 
-@torch.no_grad()
-def evaluate_metrics(model, loader):
-    model.eval()
-    device = next(model.parameters()).device
-    correct = total = 0
-    loss_sum = 0.0
-    for batch in loader:
-        x, y = to_device(batch, device)
-        logits = model(x)
-        loss_sum += F.cross_entropy(logits, y, reduction="sum").item()
-        correct += (logits.argmax(1) == y).sum().item()
-        total += y.numel()
-    return correct / total, loss_sum / total
 
-def loss_fn(model, batch):
-    x, y = batch
-    return F.cross_entropy(model(x), y)
+class ProgressLoader:
+    """Print progress without changing the loader's batches or random-number draws."""
 
-data = load_coco_dominant10()
-mean, std = channel_stats(data["train"]["images"])
-train_loader, val_loader, test_loader = image_loaders(data, batch_size=64, mean=mean, std=std)
+    def __init__(self, loader, label):
+        self.loader, self.label, self.epoch = loader, label, 0
 
-seeds = [0, 1, 2]
-histories = []
-best_validation_metrics = []
-best_test_metrics = []
-epochs = 5
-for seed in seeds:
-    set_seed(seed)
+    def __len__(self):
+        return len(self.loader)
 
-    model = CNN(conv_channels=(128, 128), dropout=0.2)
-    if seed == 0:
-        print("Trainable parameters:", sum(p.numel() for p in model.parameters() if p.requires_grad))
+    def __iter__(self):
+        self.epoch += 1
+        start = time.monotonic()
+        for i, batch in enumerate(self.loader, 1):
+            yield batch
+            if i % 32 == 0:
+                print(f"[{self.label}] epoch {self.epoch}, batch {i}/{len(self)} "
+                      f"({time.monotonic() - start:.0f}s)", flush=True)
 
-    opt = optim.Adam(model.parameters(), lr=3e-4)
-    history = {"val_acc": [], "val_loss": [], "test_acc": [], "test_loss": []}
-    best_val_acc = float("-inf")
-    best_state = None
 
-    for epoch in range(1, epochs + 1):
-        model.train()
-        total_loss = 0.0
-        num_batches = 0
-        for batch in train_loader:
-            loss = loss_fn(model, to_device(batch, next(model.parameters()).device))
-            opt.zero_grad()
-            loss.backward()
-            opt.step()
-            total_loss += loss.item()
-            num_batches += 1
+def build_cnn(config):
+    return CNN(conv_channels=tuple(config["conv_channels"]), dropout=config["dropout"])
 
-        val_acc, val_loss = evaluate_metrics(model, val_loader)
-        test_acc, test_loss = evaluate_metrics(model, test_loader)
-        history["val_acc"].append(val_acc)
-        history["val_loss"].append(val_loss)
-        history["test_acc"].append(test_acc)
-        history["test_loss"].append(test_loss)
 
-        if val_acc > best_val_acc:
-            best_val_acc = val_acc
-            best_state = copy.deepcopy(model.state_dict())
+def configuration(project, quick=False):
+    mlp = load_json(os.path.join(project, "results", "q2_2", "best_config.json"))
+    config = {key: mlp[key] for key in PROTOCOL_KEYS}
+    config.update(conv_channels=list(CNN_KWARGS["conv_channels"]), dropout=CNN_KWARGS["dropout"])
+    if quick:
+        config.update(epochs=2, patience=None)
+    return config
 
-        print(f"Seed {seed} | Epoch {epoch:2d} | Train Loss: {total_loss / num_batches:.4f} | "
-              f"Validation Accuracy: {100 * val_acc:.2f}% | Validation Loss: {val_loss:.4f} | "
-              f"Test Accuracy: {100 * test_acc:.2f}% | Test Loss: {test_loss:.4f}")
 
-    model.load_state_dict(best_state)
-    best_val_acc, best_val_loss = evaluate_metrics(model, val_loader)
-    best_test_acc, best_test_loss = evaluate_metrics(model, test_loader)
-    best_validation_metrics.append((best_val_acc, best_val_loss))
-    best_test_metrics.append((best_test_acc, best_test_loss))
-    histories.append(history)
-    print(f"Seed {seed} | Best-checkpoint validation accuracy: {100 * best_val_acc:.2f}% | "
-          f"Test accuracy: {100 * best_test_acc:.2f}%")
+def run_one(config, seed, condition, data, mean, std, args, device):
+    """Train once, save the selected checkpoint, then evaluate test and perturbations."""
+    label = f"{condition}, seed {seed}"
+    checkpoint_path = os.path.join(args.checkpoint_dir, f"{condition}_seed{seed}.pt")
+    metadata = {"config": config, "seed": seed, "condition": condition,
+                "dataset_revision": REVISION, "perm_seed": PERM_SEED}
+    if os.path.exists(checkpoint_path):
+        checkpoint = torch.load(checkpoint_path, map_location="cpu", weights_only=True)
+        if checkpoint["metadata"] != metadata:
+            raise ValueError(f"checkpoint settings differ: {checkpoint_path}; use another directory")
+        model = build_cnn(config).to(device)
+        model.load_state_dict(checkpoint["state_dict"])
+        history = checkpoint["history"]
+        print(f"[{label}] reusing completed training", flush=True)
+    else:
+        loaders = image_loaders(data, config["batch_size"], mean=mean, std=std)
+        loaders = (ProgressLoader(loaders[0], label), loaders[1], loaders[2])
+        model, history = train_classifier(config, seed, loaders, build_model=build_cnn,
+                                           device=device, verbose=True)
+        os.makedirs(args.checkpoint_dir, exist_ok=True)
+        torch.save({"metadata": metadata, "state_dict": {k: v.cpu() for k, v in model.state_dict().items()},
+                    "history": history}, checkpoint_path + ".part")
+        os.replace(checkpoint_path + ".part", checkpoint_path)
 
-mean_acc = sum(acc for acc, _ in best_test_metrics) / len(best_test_metrics)
-print(f"\nMédia Test Accuracy: {100 * mean_acc:.2f}%")
+    loaders = image_loaders(data, config["batch_size"], mean=mean, std=std)
+    val_loss, val_acc = evaluate(model, loaders[1])
+    test_loss, test_acc = evaluate(model, loaders[2])
+    run = {**metadata, "history": history, "val_loss": val_loss, "val_acc": val_acc,
+           "test_loss": test_loss, "test_acc": test_acc, "best_epoch": history["best_epoch"],
+           "num_parameters": sum(p.numel() for p in model.parameters()),
+           "device": str(device), "torch_version": str(torch.__version__)}
+    if condition == "original":
+        x = ImageDataset(data["test"]["images"], data["test"]["labels"], mean, std).images
+        y = data["test"]["labels"]
+        run["shift_test_acc"] = {}
+        for name, (dim, mode) in SHIFT_SETTINGS.items():
+            run["shift_test_acc"][name] = shift_curve(model, x, y, dim, mode,
+                                                      batch_size=config["batch_size"])
+            print(f"[{label}] {name} shifts evaluated", flush=True)
+    path = os.path.join(args.out, "runs", f"{condition}_seed{seed}.json")
+    save_json(run, path + ".part")
+    os.replace(path + ".part", path)
+    print(f"[{label}] selected epoch {run['best_epoch']}, "
+          f"validation {100 * val_acc:.2f}%, test {100 * test_acc:.2f}%", flush=True)
 
-fig, axes = plt.subplots(1, 2, figsize=(12, 4), constrained_layout=True)
-for ax, key, title, ylabel, scale in (
-    (axes[0], "loss", "Cross-Entropy Loss", "Loss", 1),
-    (axes[1], "acc", "Accuracy", "Accuracy (%)", 100),
-):
-    for split, label, color in (("test", "testing", "C0"),
-                                ("val", "validation", "C1")):
-        values = torch.tensor([history[f"{split}_{key}"] for history in histories],
-                              dtype=torch.float64) * scale 
-        mean, std = values.mean(0), values.std(0)
-        epoch_numbers = list(range(1, epochs + 1))
-        ax.plot(epoch_numbers, mean.tolist(), label=label, color=color)
-        ax.fill_between(epoch_numbers, (mean - std).tolist(), (mean + std).tolist(),
-                        alpha=0.18, color=color)
-    ax.set(title=title, xlabel="Epoch", ylabel=ylabel)
-    ax.grid(alpha=0.25)
-    ax.legend(loc="best")
 
-plot_path = Path(__file__).resolve().parent / "results" / "q2_5" / "curves.png"
-plot_path.parent.mkdir(parents=True, exist_ok=True)
-fig.savefig(plot_path, dpi=150)
-print(f"Saved validation/test metric plot to {plot_path}")
-plt.close(fig)
+def report(out, project, seeds):
+    """Generate every table/figure from saved runs; no training or checkpoint loading."""
+    runs = {condition: [load_json(os.path.join(out, "runs", f"{condition}_seed{s}.json"))
+                        for s in seeds] for condition in CONDITIONS}
+    config = runs["original"][0]["config"]
+    for condition, values in runs.items():
+        assert all(r["config"] == config and r["condition"] == condition for r in values)
+    linear = load_json(os.path.join(project, "results", "q2_1", "results.json"))
+    mlp = load_json(os.path.join(project, "results", "q2_2", "results.json"))
+    inductive = load_json(os.path.join(project, "results", "q2_4", "results.json"))
+    assert all(config[key] == mlp["selected_config"][key] for key in PROTOCOL_KEYS)
+    assert inductive["perm_seed"] == PERM_SEED and inductive["shifts"] == SHIFTS
+    indices = [inductive["seeds"].index(seed) for seed in seeds]
+    summary = {c: {key: mean_std([r[key] for r in values]) for key in ("val_acc", "test_acc")}
+               for c, values in runs.items()}
+    shifts = {key: [r["shift_test_acc"][key] for r in runs["original"]] for key in SHIFT_SETTINGS}
+    paired = [p["test_acc"] - o["test_acc"]
+              for p, o in zip(runs["permuted"], runs["original"])]
+    save_json({"config": config, "seeds": seeds, "dataset_revision": REVISION,
+               "perm_seed": PERM_SEED, "shifts": SHIFTS, "summary": summary, "runs": runs,
+               "shift_test_acc": shifts, "permuted_minus_original": mean_std(paired),
+               "baselines": {"linear": linear["test_acc"], "mlp": mlp["test_acc"]}},
+              os.path.join(out, "results.json"))
+
+    write_table(os.path.join(out, "table_results.tex"), "l r c",
+                ["Model", "Parameters", r"Test accuracy (\%)"],
+                [["Linear (Q2.1)", "122,890", fmt_mean_std_tex([linear["test_acc"][str(s)] for s in seeds])],
+                 ["MLP (Q2.2)", f"{mlp['num_parameters']:,}", fmt_mean_std_tex([mlp["test_acc"][str(s)] for s in seeds])],
+                 ["CNN", f"{runs['original'][0]['num_parameters']:,}",
+                  fmt_mean_std_tex([r["test_acc"] for r in runs["original"]])]])
+    write_table(os.path.join(out, "table_shift.tex"), "r c c c c c c",
+                ["Shift (px)", "MLP horiz.", "CNN horiz.", "MLP vert.", "CNN vert.",
+                 "MLP circ.", "CNN circ."],
+                [[str(shift)] + [fmt_mean_std_tex([values[i][j] for i in range(len(seeds))])
+                                 for values in ([inductive["shift_test_acc"]["mlp_h"][i] for i in indices],
+                                                shifts["horizontal"],
+                                                [inductive["shift_test_acc"]["mlp_v"][i] for i in indices],
+                                                shifts["vertical"],
+                                                [inductive["shift_test_acc"]["mlp_h_circ"][i] for i in indices],
+                                                shifts["circular"])]
+                 for j, shift in enumerate(SHIFTS)])
+    mlp_original = {r["seed"]: r["test_acc"] for r in inductive["original"]["mlp"]}
+    mlp_permuted = {r["seed"]: r["test_acc"] for r in inductive["permuted"]}
+    write_table(os.path.join(out, "table_permutation.tex"), "l c c c",
+                ["Model", r"Original test (\%)", r"Permuted test (\%)", r"Paired $\Delta$ (pp)"],
+                [["MLP", fmt_mean_std_tex([mlp_original[s] for s in seeds]),
+                  fmt_mean_std_tex([mlp_permuted[s] for s in seeds]),
+                  fmt_mean_std_tex([mlp_permuted[s] - mlp_original[s] for s in seeds])],
+                 ["CNN", fmt_mean_std_tex([r["test_acc"] for r in runs["original"]]),
+                  fmt_mean_std_tex([r["test_acc"] for r in runs["permuted"]]), fmt_mean_std_tex(paired)]])
+
+    histories = [r["history"] for r in runs["original"]]
+    fig, axes = plt.subplots(1, 2, figsize=(9, 3.2))
+    for key, label in (("train_loss", "train (running, dropout on)"), ("val_loss", "validation")):
+        values = stack_histories(histories, key)
+        epochs = list(range(1, values.shape[1] + 1))
+        axes[0].plot(epochs, values.mean(0).tolist(), label=label)
+    val = stack_histories(histories, "val_score") * 100
+    axes[1].plot(list(range(1, val.shape[1] + 1)), val.mean(0).tolist(), label="validation")
+    for ax, ylabel in zip(axes, ("cross-entropy loss", "accuracy (%)")):
+        ax.set(xlabel="epoch", ylabel=ylabel)
+        ax.grid(alpha=.3); ax.legend(fontsize=8)
+    save_figure(fig, os.path.join(out, "curves"))
+
+    fig, axes = plt.subplots(1, 3, figsize=(11, 3))
+    for ax, (key, baseline) in zip(axes, (("horizontal", "mlp_h"), ("vertical", "mlp_v"),
+                                         ("circular", "mlp_h_circ"))):
+        for values, label in (([inductive["shift_test_acc"][baseline][i] for i in indices], "MLP"),
+                              (shifts[key], "CNN")):
+            t = torch.tensor(values, dtype=torch.float64) * 100
+            error = t.std(0) if len(seeds) > 1 else torch.zeros(t.shape[1])
+            ax.errorbar(SHIFTS, t.mean(0).tolist(), yerr=error.tolist(), marker="o", ms=3,
+                        capsize=2, label=label)
+        ax.set(title=key, xlabel="shift (pixels)", ylabel="test accuracy (%)")
+        ax.grid(alpha=.3); ax.legend(fontsize=8)
+    save_figure(fig, os.path.join(out, "shift"))
+    print("Final original/permuted accuracy:", summary, flush=True)
+    print(f"saved report files to {out}/", flush=True)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--seeds", type=int, nargs="+", default=[0, 1, 2])
+    parser.add_argument("--condition", choices=(*CONDITIONS, "all"), default="all")
+    parser.add_argument("--report-only", action="store_true")
+    parser.add_argument("--quick", action="store_true", help="two epochs in separate directories")
+    parser.add_argument("--data-root", default=DEFAULT_ROOT)
+    parser.add_argument("--out", default=None)
+    parser.add_argument("--checkpoint-dir", default=None)
+    parser.add_argument("--threads", type=int, default=8)
+    args = parser.parse_args()
+    if args.threads < 1 or len(args.seeds) != len(set(args.seeds)):
+        parser.error("threads must be positive and seeds must be distinct")
+    if args.quick and args.report_only:
+        parser.error("quick runs are for checking execution, not final reporting")
+    torch.set_num_threads(args.threads)
+    project = os.path.dirname(os.path.abspath(__file__))
+    suffix = "q2_5_quick" if args.quick else "q2_5"
+    args.out = args.out or os.path.join(project, "results", suffix)
+    args.checkpoint_dir = args.checkpoint_dir or os.path.join(project, "checkpoints", suffix)
+    if args.report_only:
+        report(args.out, project, args.seeds)
+        return
+    config = configuration(project, args.quick)
+    data = load_coco_dominant10(args.data_root)
+    mean, std = channel_stats(data["train"]["images"])
+    permutation = torch.randperm(64 * 64, generator=torch.Generator().manual_seed(PERM_SEED))
+    device = get_device()
+    print(f"device: {device} | threads: {args.threads} | config: {config}", flush=True)
+    for condition in (CONDITIONS if args.condition == "all" else (args.condition,)):
+        selected_data = permute_data(data, permutation) if condition == "permuted" else data
+        for seed in args.seeds:
+            run_one(config, seed, condition, selected_data, mean, std, args, device)
+    if not args.quick and args.condition == "all":
+        report(args.out, project, args.seeds)
+
+
+if __name__ == "__main__":
+    main()

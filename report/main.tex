@@ -38,7 +38,10 @@
 \maketitle
 
 \paragraph{Contributions.}
-State clearly what each group member contributed (derivations, code, experiments, and writing).
+We contributed equally to this project: one third each (approximately 33.3\%). We share
+responsibility for the derivations, model and experiment code, validation-based
+hyperparameter selection, analysis and writing. We all reviewed the work and can explain it.
+
 
 \section*{Part 1: Theoretical Questions}
 
@@ -233,7 +236,47 @@ symmetry: position-specific weights and any spatial regularities are learned fro
 \label{fig:q24}
 \end{figure}
 
-\paragraph{Q2.5.} Your answer.
+\paragraph{Q2.5.}
+The CNN keeps two $3\times3$, 128-channel convolutions, each followed by ReLU and
+$2\times2$ max-pooling, then flattening, dropout 0.2 and a ten-class linear head
+(478,858 parameters). We use the Q2.2 optimization and selection protocol: Adam,
+rate $3\cdot10^{-4}$, batch 64, at most 30 epochs and patience 6 on validation accuracy,
+with the same training-only RGB normalization. Test evaluation follows restoration of
+the best-validation weights. Table~\ref{tab:q25} compares seeds 0--2: the CNN reaches
+$48.4\pm0.3\%$, with about 13.7 times fewer parameters than the MLP.
+
+\begin{table}[ht]
+\centering
+\input{\res/q2_5/table_results.tex}
+\caption{Q2.5: test classification accuracy, mean $\pm$ sample std over seeds 0--2.}
+\label{tab:q25}
+\end{table}
+
+We repeat the Q2.4 mean-fill horizontal/vertical shifts and circular horizontal shifts
+at 1, 2, 3, 4, 6 and 8 pixels. At 8 pixels, CNN accuracy is $44.0\pm0.3\%$ horizontally,
+$40.7\pm0.6\%$ vertically and $44.7\pm0.9\%$ circularly. Full CNN/MLP curves and values are in
+Figure~\ref{fig:q25} and Table~\ref{tab:q25shift} (Appendix). CNN accuracy remains higher
+under every tested shift, but its 8-pixel absolute drops (4.4 horizontal and 7.8 vertical
+points) exceed the MLP's 1.9 and 5.7. Shared filters alone do not guarantee classifier
+invariance: zero-padding boundaries, strided pooling and the position-specific flattened
+head differ from the globally pooled construction of Q1.1(b).
+
+For permutation, we retrain from scratch with one fixed spatial permutation (seed 1234),
+shared across RGB channels and all splits. CNN test accuracy falls to $33.9\pm0.5\%$
+(paired change $-14.5\pm0.8$ points), versus $+0.6\pm0.6$ for the MLP
+(Table~\ref{tab:q25perm}). A dense first layer can absorb the permutation as $WP^{-1}$;
+shared local filters cannot generally undo it. The transformation preserves pixel values
+and colour statistics while disrupting spatial neighbours, exposing the CNN's locality
+prior. The Appendix learning curves also show late overfitting: training loss keeps falling
+after validation loss bottoms, supporting validation-based checkpoint selection.
+
+\begin{table}[ht]
+\centering
+\small
+\input{\res/q2_5/table_permutation.tex}
+\caption{Q2.5: fixed-permutation retraining; differences are paired by seed, in points.}
+\label{tab:q25perm}
+\end{table}
 
 
 \section*{Part 3: Image Captioning with an RNN Decoder}
@@ -403,6 +446,28 @@ penalty without guaranteeing better caption quality.
 
 \begin{figure}[ht]
 \centering
+\includegraphics[width=0.83\linewidth]{q2_5/curves.pdf}
+\includegraphics[width=0.95\linewidth]{q2_5/shift.pdf}
+\caption{Q2.5: CNN learning curves (mean over shared epochs; running training loss with
+dropout), and shifted-image test accuracy for the CNN and MLP (error bars: sample std,
+seeds 0--2). Circular shifts are horizontal.}
+\label{fig:q25}
+\end{figure}
+
+\begin{table}[ht]
+\centering
+{\small\setlength{\tabcolsep}{4pt}
+\input{\res/q2_5/table_shift.tex}}
+\caption{Q2.5: shifted-image test accuracy (percent; mean $\pm$ sample std over seeds 0--2).
+Ordinary shifts fill vacated pixels with the training mean.}
+\label{tab:q25shift}
+\end{table}
+
+\clearpage
+
+
+\begin{figure}[ht]
+\centering
 \includegraphics[width=\linewidth]{q3_2/examples.pdf}
 \caption{Q3.2: greedy captions of the seed-0 model (``gen'') and the first reference (``ref'')
 for 8 test images. Top: the 4 test captions with the highest sentence BLEU-4. Bottom: the first 4
@@ -430,36 +495,56 @@ accuracy and BLEU-4 (not plotted).}
 \begin{enumerate}
 \item \textbf{Did you use AI tools (e.g., ChatGPT, Claude, Copilot)?}\\
 $\square$ No\\
-$\square$ Yes (specify which ones, and proceed below)
+$\boxtimes$ Yes (specify which ones, and proceed below)
 
 \item \textbf{Which tool(s) did you use?}
+
+Claude.
 
 \item \textbf{How did you use AI? (check all that apply)}\\
 $\square$ Brainstorming ideas\\
 $\square$ Explaining concepts we did not understand\\
 $\square$ Helping with math derivations\\
-$\square$ Assisting with code\\
+$\boxtimes$ Assisting with code (code review)\\
 $\square$ Debugging\\
 $\square$ Designing or analyzing experiments\\
 $\square$ Editing or improving our writing\\
 $\square$ Generating answers or content\\
-$\square$ Other: \rule{5cm}{0.4pt}
+$\boxtimes$ Other: producing all plots.
 
 \item \textbf{Which parts of the project were influenced by AI?} \emph{(Be specific: indicate question numbers and explain.)}
+
+In Parts 2 and 3, we used Claude to review the code and produce all plots.
+We implemented all neural-network code ourselves and selected all network
+configurations and hyperparameters ourselves through trial and error.
+
 
 \item \textbf{How did you verify or modify the AI-generated content?}\\
 $\square$ We checked facts with other sources\\
 $\square$ We rewrote it in our own words\\
-$\square$ We tested or validated the outputs (e.g., code, math)\\
+$\boxtimes$ We tested or validated the outputs (e.g., code, math)\\
 $\square$ We made no changes\\
 $\square$ Other: \rule{5cm}{0.4pt}
 
+We reviewed the code, tested its execution, and checked that the plots
+matched the experimental results.
+
 \item \textbf{What did you learn from using (or not using) AI?}
+
+We learned that AI can support code review and the presentation of experimental
+results. Implementing the networks and selecting their configurations ourselves
+through trial and error remained essential to understanding their behaviour.
+
 
 \item \textbf{Did you collaborate with students outside your group?} If so, indicate whom, on which questions, and how.
 
+No. We did not collaborate with students outside our group.
+
+
 \item \textbf{Does this submission reflect the understanding of every group member?}\\
-$\square$ Yes \qquad $\square$ Partially \qquad $\square$ Not really (please explain): \rule{4cm}{0.4pt}
+$\boxtimes$ Yes \qquad $\square$ Partially \qquad $\square$ Not really (please explain): \rule{4cm}{0.4pt}
+
+All group members understand the submitted work.
 \end{enumerate}
 
 \end{document}

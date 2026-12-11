@@ -2,6 +2,10 @@
 
 Image classification (Part 2) and image captioning (Part 3) on COCO-Dominant10-64. The report is in `report/main.tex`.
 
+We are Tomás Mendes (ist199840), Gonçalo Rolo (ist1109785) and Gabriel Ferreira (ist1109802).
+We contributed equally: one third each (approximately 33.3%). The report contains our
+contribution statement. The collaboration/AI checklist is blank pending completion by the group.
+
 ## Setup
 
 Python 3.10 or newer, then, from this directory:
@@ -24,36 +28,55 @@ The second command downloads the dataset (about 80 MB) into `data/`. Part 2 runs
 | `q2_2_mlp.py` | Group | Q2.2: MLP hyperparameter search on validation, learning curves, comparison with the baseline |
 | `q2_3_study.py` | Group | Q2.3: controlled depth, width and dropout study, per-class accuracy and confusion matrix |
 | `q2_4_inductive.py` | Group | Q2.4: first-layer weights as images, shifted test images, pixel permutation |
-| `CNN.py` | Group | Q2.5: CNN |
+| `CNN.py` | Group | Q2.5: CNN with the MLP training protocol, shifts and fixed-permutation retraining |
 | `captioning.py` | Group | Part 3: tokenizer, vocabulary, captioning model, loss, training, decoding and caption metrics |
 | `q3_1_text.py` | Group | Q3.1: vocabulary, `<unk>` rate, caption lengths and padding |
 | `q3_2_captioner.py` | Group | Q3.2: MLP encoder + GRU decoder, loss/perplexity curves, BLEU-4, example captions |
 | `cnn_model.py` | Group | Importable CNN of Q2.5 and the paths of the Q3.3 classifier checkpoints |
 | `q3_3_analysis.py` | Group | Q3.3: classifier pretraining and MLP/CNN, frozen/joint captioner analysis; selectable stages |
-| `q3_4_decoding.py` | Group | Q3.4(a): greedy vs beam search (1, 3, 5), raw and length-normalized scores; no training |
+| `q3_4_decoding.py` | Group | Q3.4(a): three-seed greedy/beam comparison; optional recovery of missing Q3.2 weights |
 | `report/` | Group | Report (`main.tex`, `references.bib`) |
 
 Changes to the skeleton code: none.
+"Group" identifies code maintained by the group. AI assistance must be documented in the report checklist before submission.
 
 ## Reproducing the results
 
-| Question | Command | Approximate CPU time | Seeds |
+| Question | Command | Runtime notes | Seeds |
 |---|---|---|---|
 | Q2.1 | `python q2_1_linear.py` | A few minutes | 0, 1, 2 |
 | Q2.2 | `python q2_2_mlp.py` | About 30 min | 0, 1, 2 |
 | Q2.3 | `python q2_3_study.py` | About 35 min | 0, 1, 2 |
 | Q2.4 | `python q2_4_inductive.py` | About 20 min | 0, 1, 2 |
-| Q2.5 | `python CNN.py` | | 0, 1, 2 |
+| Q2.5 | `python CNN.py --threads 4` | Six training runs; GPU recommended | 0, 1, 2 |
 | Q3.1 | `python q3_1_text.py` | Under a minute | — |
 | Q3.2 | `python q3_2_captioner.py` | About 10 min on a GPU; several hours on a CPU | 0, 1, 2 |
 | Q3.3 | `python q3_3_analysis.py --stage all` | GPU recommended | 0, 1, 2 |
 | Q3.4(a) | `python q3_4_decoding.py --seeds 0 1 2` | GPU recommended for decoding | Saved Q3.2 seeds 0, 1, 2 |
 
 Q2.1 to Q2.4 write `results.json`, LaTeX tables (`table_*.tex`) and figures to
-`results/<question>/`; Q2.5 writes its learning curves to `results/q2_5/`. Run the questions in
+`results/<question>/`; Q2.5 writes metrics, three tables and learning/shift curves to `results/q2_5/`. Run the questions in
 order: Q2.2 compares with the Q2.1 results, Q2.3 reads `results/q2_2/best_config.json`, and
 Q2.4 reads the selected configurations of Q2.1 and Q2.2 (`results/q2_*/best_config.json`). Q2.2 and Q2.4 accept `--quick` (two epochs) to check that the
 code runs.
+
+Q2.5 keeps the existing CNN architecture (two 128-channel convolutions, dropout 0.2) and
+copies the optimizer, learning rate, weight decay, schedule, batch size, maximum epochs and
+early-stopping patience from `results/q2_2/best_config.json`. It trains on original and
+fixed-permutation images for each seed. The permutation seed (1234), shared RGB spatial
+permutation and shifts (0, 1, 2, 3, 4, 6, 8 pixels; horizontal/vertical mean-fill and horizontal
+circular) are the same as Q2.4. Training-set normalization statistics are reused for every
+condition. Selection uses validation accuracy; test metrics are computed after restoring the
+selected checkpoint. The Q2.1/Q2.2/Q2.4 baseline results are reused for comparison.
+
+Each completed training run is saved under `checkpoints/q2_5/` (not submitted); individual
+metrics are under `results/q2_5/runs/`. Repeating the command reuses completed training when
+its configuration matches. Use `--condition original` or `--condition permuted` and `--seeds`
+for individual runs, or `python CNN.py --report-only` to rebuild tables and figures from the
+saved metrics without training. `--quick` uses two epochs and separate directories;
+`--data-root`, `--out`, `--checkpoint-dir` and `--threads` configure paths and CPU execution.
+The saved Q2.5 runs use CPU execution with four threads and record their PyTorch version.
+The shared CNN implementation is in `cnn_model.py`; the Q3.3 pretraining protocol is unchanged.
 
 Q3.2 reads the encoder architecture selected in Q2.2 (`results/q2_2/best_config.json`) and
 saves the model of each seed, with its vocabulary, to `checkpoints/` (used by Q3.4; not
@@ -126,3 +149,44 @@ is stored elsewhere.
 Only `torch`, `torchvision.transforms`, `matplotlib`, `tqdm` and the skeleton code are used.
 No `numpy`, `scikit-learn`, pretrained weights or high-level training frameworks. `pyarrow` and
 `Pillow` are used only inside `load_data.py`.
+
+## Rebuild outputs without training
+
+The saved metrics can regenerate these tables and figures without loading model weights:
+
+```powershell
+python q2_3_study.py --report-only
+python CNN.py --report-only
+python q3_4_decoding.py --report-only
+```
+
+These commands use the saved JSON files. To reproduce experiments from scratch, run the
+question commands in order as listed above. A fresh copy downloads the pinned dataset;
+Q3.2 saves all three checkpoints and Q3.3 pretrains its own classification encoders.
+External pretrained weights are not used. Software/hardware can affect numerical results;
+Q2.5 records PyTorch in its per-seed runs and Q3.4 records the Colab environment in
+`results/q3_4/environment.json`.
+
+## Compile and submit
+
+With a LaTeX distribution installed, compile from the report directory:
+
+```powershell
+cd report
+pdflatex -interaction=nonstopmode -halt-on-error main.tex
+bibtex main
+pdflatex -interaction=nonstopmode -halt-on-error main.tex
+pdflatex -interaction=nonstopmode -halt-on-error main.tex
+cd ..
+```
+
+The report uses the supplied 11 pt, A4, 2.5 cm margin template. The checked PDF has
+8 pages of main text and 13 total; references and appendices are outside the limit.
+Part 4 is not attempted.
+The equal contribution paragraph is filled in. The collaboration/AI checklist remains unanswered
+and must be completed by the group before submission.
+
+Submit one `Group51.zip` to Fenix containing the report PDF, source code, this README and
+the saved result tables/figures/metrics. LaTeX sources are included for reproducibility.
+Exclude `data/`, `checkpoints/`, `.venv/`, `.git/`, `__pycache__/`, quick-run outputs and
+LaTeX build files. Checkpoints remain available locally but are not part of the submission.
