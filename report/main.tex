@@ -42,292 +42,194 @@ State clearly what each group member contributed (derivations, code, experiments
 
 \section*{Part 1: Theoretical Questions}
 
-\paragraph{Q1.1.} Indices are taken modulo $n$ throughout.
-
-\emph{(a)} Each $y_i$ in Eq.~(1) of the project statement is a linear combination of the entries of $x$, so
-$\mathrm{conv}(x) = Wx$ with
+\paragraph{Q1.1.} All indices below are modulo $n$.
+\emph{(a)} Equation (1) is linear, with $\mathrm{conv}(x)=Wx$ and
 \begin{equation*}
-W_{i,m} = \begin{cases} w_j & \text{if } m \equiv i + j \pmod n \text{ for some } j \in \{-r,\dots,r\},\\
-0 & \text{otherwise.} \end{cases}
+W_{i,m}=\begin{cases}
+w_j,&m\equiv i+j\pmod n,\quad j\in\{-r,\ldots,r\},\\
+0,&\text{otherwise.}
+\end{cases}
 \end{equation*}
-Because $k \le n$, the offsets $-r,\dots,r$ are distinct modulo $n$, so each entry receives at
-most one weight and $W$ is well defined. $W_{i,m}$ depends only on $(m-i) \bmod n$, so $W$ is
-circulant: row $i$ holds the kernel centred on the diagonal, and each row is the previous one
-shifted one position to the right. Each row has only $k$ potentially nonzero entries (locality),
-and they hold the same values in every row (weight sharing). For $n=5$ and $k=3$:
+Since $k\leq n$, these offsets are distinct. Each row has $k$ potentially nonzero entries,
+and $W_{i,m}$ depends only on $(m-i)\bmod n$: $W$ is circulant. Locality restricts the
+offsets and weight sharing ties their values across rows. There are $k$ free weights,
+against $n^2$ for an arbitrary dense matrix.
+
+\emph{(b)} Direct substitution gives
 \begin{equation*}
-W = \begin{bmatrix}
-w_0 & w_1 & 0 & 0 & w_{-1}\\
-w_{-1} & w_0 & w_1 & 0 & 0\\
-0 & w_{-1} & w_0 & w_1 & 0\\
-0 & 0 & w_{-1} & w_0 & w_1\\
-w_1 & 0 & 0 & w_{-1} & w_0
-\end{bmatrix}.
+\mathrm{conv}(Sx)_i=\sum_{j=-r}^r w_jx_{i+j-1}
+=\mathrm{conv}(x)_{i-1}=(S\,\mathrm{conv}(x))_i.
 \end{equation*}
-The convolution has $k$ free parameters, whatever the value of $n$, while a dense layer
-$y = Ax$ has $n^2$.
+Since ReLU acts coordinatewise, $\mathrm{relu}(Sz)=S\,\mathrm{relu}(z)$, preserving
+equivariance. With $z=\mathrm{relu}(\mathrm{conv}(x))$, global average pooling satisfies
+$g(Sx)=n^{-1}\sum_i z_{i-1}=n^{-1}\sum_i z_i=g(x)$; iterating proves invariance to $S^s$.
+For a dense layer, equivariance for all $x$ is equivalent to $AS=SA$. Its entries obey
+$(AS)_{i,m}=A_{i,m+1}$ and $(SA)_{i,m}=A_{i-1,m}$, so commutation is equivalent to
+$A_{i+1,m+1}=A_{i,m}$. Iterating yields $A_{i,m}=A_{0,m-i}$, hence $A$ is circulant.
+Conversely, entries of this form satisfy the same equality, proving both directions.
 
-\emph{(b)} Since $(Sx)_m = x_{m-1}$,
-\begin{equation*}
-\mathrm{conv}(Sx)_i = \sum_{j=-r}^{r} w_j\, x_{(i+j)-1} = \sum_{j=-r}^{r} w_j\, x_{(i-1)+j}
-= \mathrm{conv}(x)_{i-1} = \big(S\,\mathrm{conv}(x)\big)_i .
-\end{equation*}
-$S$ only moves entries around and $\mathrm{relu}$ acts on each entry separately, so
-$\mathrm{relu}(Sz) = S\,\mathrm{relu}(z)$ for any $z$. Taking $z = \mathrm{conv}(x)$ gives
-$\mathrm{relu}(\mathrm{conv}(Sx)) = \mathrm{relu}(S\,\mathrm{conv}(x)) = S\,\mathrm{relu}(\mathrm{conv}(x))$.
-With $z = \mathrm{relu}(\mathrm{conv}(x))$, the pooled output is
-$g(Sx) = \frac{1}{n}\sum_i (Sz)_i = \frac{1}{n}\sum_i z_{i-1} = \frac{1}{n}\sum_i z_i = g(x)$,
-since $i \mapsto i-1$ is a bijection of $\{0,\dots,n-1\}$: the sum is only reordered. Applying
-this $s$ times gives the same for any shift $S^s$, so $g$ is translation invariant.
-
-For the dense layer, $ASx = SAx$ for all $x$ holds if and only if $AS = SA$ (take $x$ to be each
-standard basis vector). From $(Sx)_l = x_{l-1}$, $S_{l,m} = 1$ exactly when $l = m+1$, hence
-$(AS)_{i,m} = A_{i,m+1}$ and $(SA)_{i,m} = A_{i-1,m}$. So $AS = SA$ means
-$A_{i+1,m+1} = A_{i,m}$ for all $i, m$. If $A$ is circulant, $A_{i,m} = a_{(m-i) \bmod n}$ and
-both sides are equal. Conversely, applying $A_{i,m} = A_{i+1,m+1}$ repeatedly ($n-i$ times) gives
-$A_{i,m} = A_{0,(m-i) \bmod n}$, so $A$ depends only on $(m-i) \bmod n$ and is circulant.
-Translation equivariance alone therefore already forces weight sharing ($n$ parameters); a
-convolution also adds locality, since a kernel of width $k$ allows only the $k$ cyclic offsets
-$-r,\dots,r$.
-
-\emph{(c)} The input has $3 \cdot 64 \cdot 64 = 12{,}288$ values and the output
-$16 \cdot 64 \cdot 64 = 65{,}536$. (i) The dense layer has $12{,}288 \cdot 65{,}536 =
-805{,}306{,}368$ weights and $65{,}536$ biases, $805{,}371{,}904$ parameters in total.
-(ii) The $3\times3$ convolution has $3 \cdot 3 \cdot 3 \cdot 16 = 432$ weights and $16$ biases,
-$448$ parameters, about $1.8$ million times fewer. The convolution gains a prior that suits
-images: nearby pixels are correlated, and an edge or a texture means the same wherever it
-appears. Weight sharing and the much smaller parameter count can also reduce overfitting on our
-6,500 training images. What it gives up is that each output only sees a $3\times3$ neighbourhood, so long-range
-interactions need more layers or pooling, and it cannot learn position-specific weights (for
-instance, that the dominant object is usually near the centre). With zero padding instead of
-circular padding, shift equivariance holds wherever both receptive fields lie inside the image,
-but can fail at the boundary. In Q2.5 we therefore expect a CNN with no more
-parameters than our MLP to generalise better and to be more robust to small shifts of the test
-images. A fixed pixel permutation, on the other hand, should hurt the CNN badly, because it
-destroys the locality the CNN relies on. For the MLP it should make little difference: for a
-permuted input $Px$, the first layer $W' = WP^{-1}$ gives $W'Px = Wx$, so after retraining on
-consistently permuted images the MLP can reach the same solution. Q2.4 indeed shows similar
-test accuracy after retraining.
+\emph{(c)} The input has $3\cdot64^2=12{,}288$ values and the output $16\cdot64^2=65{,}536$.
+The dense layer has $12{,}288\cdot65{,}536+65{,}536=805{,}371{,}904$ parameters;
+the convolution has $3\cdot3\cdot3\cdot16+16=448$, about 1.8 million times fewer.
+Convolution encodes local correlations and reuses features across positions, reducing
+overfitting, but a single layer sees only $3\times3$ patches and cannot assign independent
+weights to each position. Zero padding can break equivariance at boundaries. We therefore
+expect a comparable-size CNN to generalise and tolerate shifts better in Q2.5, but to suffer
+more from pixel permutation. An MLP can absorb a fixed permutation $P$ by changing its first
+layer to $W'=WP^{-1}$, since $W'Px=Wx$.
 
 \paragraph{Q1.2.}
-\emph{(a)} Since $\tanh$ acts coordinatewise,
-$\partial h_{t,i}/\partial a_{t,j}=(1-h_{t,i}^2)\delta_{ij}$.
-Also $\partial a_t/\partial h_{t-1}=W$, so the chain rule gives
+\emph{(a)} Coordinatewise differentiation gives
+$\partial h_{t,i}/\partial a_{t,j}=(1-h_{t,i}^2)\delta_{ij}$ and
+$\partial a_t/\partial h_{t-1}=W$. Thus, defining $D_t=\operatorname{diag}(1-h_t\odot h_t)$,
 \begin{equation*}
-J_t := \frac{\partial h_t}{\partial h_{t-1}} = D_tW,
-\qquad D_t := \operatorname{diag}(1-h_t\odot h_t).
+J_t=\frac{\partial h_t}{\partial h_{t-1}}=D_tW,
+\qquad
+P_{T,k}=\frac{\partial h_T}{\partial h_k}
+=J_T\cdots J_{k+1}=D_TW\cdots D_{k+1}W.
 \end{equation*}
-For $k<T$, applying the chain rule through time yields the ordered product
-\begin{equation*}
-P_{T,k} := \frac{\partial h_T}{\partial h_k}
-= J_TJ_{T-1}\cdots J_{k+1}
-= D_TW D_{T-1}W\cdots D_{k+1}W.
-\end{equation*}
-The factor nearest to $h_k$, $J_{k+1}$, is on the right. With column-vector
-gradients, the signal from the loss at $h_T$ reaches $h_k$ as
+The factor nearest to $h_k$ is on the right. For column-vector gradients,
 $\nabla_{h_k}L=P_{T,k}^{\mathsf T}\nabla_{h_T}L$.
 
-\emph{(b)} Every diagonal entry of $D_t$ lies in $[0,1]$, hence
-$\|D_t\|_2=\max_i(1-h_{t,i}^2)\leq 1$. By submultiplicativity of the spectral norm,
+\emph{(b)} Since $0\leq1-h_{t,i}^2\leq1$, $\|D_t\|_2\leq1$. Submultiplicativity gives
 \begin{equation*}
-\left\|\frac{\partial h_T}{\partial h_k}\right\|_2
-\leq \prod_{t=k+1}^{T}\|D_tW\|_2
-\leq \prod_{t=k+1}^{T}\|D_t\|_2\|W\|_2
-\leq \sigma_{\max}(W)^{T-k}.
+\|P_{T,k}\|_2\leq\prod_{t=k+1}^T\|D_t\|_2\|W\|_2
+\leq\sigma_{\max}(W)^{T-k}.
 \end{equation*}
-If $\sigma_{\max}(W)<1$, this bound decays exponentially with $T-k$: the gradient
-signal from $T$ vanishes as it propagates to earlier states. In particular,
-$\|\nabla_{h_k}L\|_2\leq\sigma_{\max}(W)^{T-k}\|\nabla_{h_T}L\|_2$.
-Saturation of $\tanh$ can shrink it further. Conversely, an upper bound greater
-than one alone does not prove that the nonlinear RNN's gradients explode.
-
-For the linear recurrence $h_t=Wh_{t-1}$, the Jacobian is $W^{T-k}$.
-Because $W$ is symmetric, it has an orthogonal eigendecomposition
-$W=Q\Lambda Q^{\mathsf T}$, so
+If $\sigma_{\max}(W)<1$, the signal is bounded by an exponentially decaying factor;
+saturation of $\tanh$ can shrink it further. An upper bound above one alone does not prove
+explosion in the nonlinear RNN. For the linear recurrence and symmetric $W=Q\Lambda Q^{\mathsf T}$,
 \begin{equation*}
-\left\|\frac{\partial h_T}{\partial h_k}\right\|_2
-=\|Q\Lambda^{T-k}Q^{\mathsf T}\|_2
+\frac{\partial h_T}{\partial h_k}=W^{T-k},\qquad
+\|W^{T-k}\|_2=\|Q\Lambda^{T-k}Q^{\mathsf T}\|_2
 =\max_i|\lambda_i(W)|^{T-k}.
 \end{equation*}
-An eigenvalue with absolute value greater than one therefore makes this norm
-grow exponentially. Gradient components in the corresponding eigendirection
-are amplified; this does not mean that every gradient vector must grow.
-Gradient norm clipping, $g\leftarrow\tau g/\max(\tau,\|g\|_2)$ for $\tau>0$,
-caps the gradient norm and limits the effect of exploding gradients. It leaves
-small gradients unchanged, so it cannot recover a signal already lost through
-repeated contractions.
+An eigenvalue of modulus above one gives exponential growth along its eigendirection.
+Norm clipping, $g\leftarrow\tau g/\max(\tau,\|g\|_2)$, caps large gradients at $\tau$;
+it leaves small ones unchanged and cannot restore a vanished signal.
 
-\emph{(c)} Holding the gates and candidates fixed as requested, the direct
-cell-state path has $\partial c_t/\partial c_{t-1}=\operatorname{diag}(f_t)$.
-Therefore
+\emph{(c)} With gates and candidates fixed,
+$\partial c_t/\partial c_{t-1}=\operatorname{diag}(f_t)$, hence
 \begin{equation*}
 \frac{\partial c_T}{\partial c_k}
 =\operatorname{diag}(f_T)\cdots\operatorname{diag}(f_{k+1})
-=\operatorname{diag}\!\left(
-\prod_{t=k+1}^{T}f_{t,1},\ldots,\prod_{t=k+1}^{T}f_{t,d}\right).
+=\operatorname{diag}\!\left(\prod_{t=k+1}^Tf_{t,1},\ldots,\prod_{t=k+1}^Tf_{t,d}\right).
 \end{equation*}
-If a coordinate's forget gates stay close to one, its product can stay close
-to one over many steps, preserving the gradient along this path. Unlike the
-vanilla RNN path, it does not repeatedly multiply by $W$ and $\tanh$ derivatives.
-The forget gate is a sigmoid, so a positive bias shifts its initial outputs
-towards one, favouring memory retention and gradient flow at the start of training.
-This mitigates rather than eliminates vanishing gradients: products of forget
-gates below one can still decay. The expression above is for the frozen-gate
-path only; the full LSTM derivative also contains the paths through $h_{t-1}$
-that the question asks us to ignore.
-
+Forget gates sufficiently close to one preserve gradients along this direct cell-state path,
+without repeated $W$ or $\tanh$ derivatives. A positive sigmoid bias favours larger initial
+forget gates and memory retention. Products below one can still decay; this mitigates
+vanishing gradients, and the formula excludes the paths through $h_{t-1}$ as requested.
 
 \section*{Part 2: Image Classification with MLPs and CNNs}
 
-Unless otherwise stated, we report mean $\pm$ sample standard deviation ($n-1$) over seeds 0, 1
-and 2.
-Every model selection decision uses the validation set; the test set is only used to report the
-final numbers.
+Unless stated otherwise, results are mean $\pm$ sample standard deviation over seeds 0, 1 and 2.
+Model selection uses validation; test is reserved for final evaluation.
 
 \paragraph{Q2.1.}
-There are 6,500 training, 1,000 validation and 1,000 test images, and the classes are perfectly
-balanced (650, 100 and 100 images per class). We standardize each channel with the mean and
-standard deviation of the training images (pixels scaled to $[0,1]$): mean $(0.463, 0.453,
-0.417)$ and std $(0.258, 0.257, 0.271)$ for R, G and B. The linear classifier (122,890
-parameters) is trained with mini-batch SGD (batch 64, no momentum) for 20 epochs with the
-provided loop, which restores the epoch with the best validation accuracy. Among learning
-rates from $10^{-4}$ to $10^{-2}$, $3\cdot10^{-4}$ gave the best mean validation accuracy
-($31.9 \pm 0.7\%$; $10^{-2}$ gave the lowest, 26.0\%). With it (Figure~\ref{fig:q21}), the
-training loss decreases steadily from 2.22 to 1.79, while the validation accuracy reaches 30\%
-after five epochs and then stays between 30.3 and 31.3\%. The best-validation checkpoints
-(epochs 9, 14 and 14) reach $27.1 \pm 0.6\%$ test accuracy.
+There are 6,500 training, 1,000 validation and 1,000 test images, balanced at 650, 100 and
+100 examples per class, respectively. Training-only RGB statistics, with pixels in $[0,1]$, are mean
+$(0.463,0.453,0.417)$ and std $(0.258,0.257,0.271)$; we standardize each channel with these.
+The linear classifier has 122,890 parameters and uses SGD without momentum, batch 64 and
+20 epochs, restoring the best-validation checkpoint. Among learning rates $10^{-4}$--$10^{-2}$,
+$3\cdot10^{-4}$ gives the best mean validation accuracy ($31.9\pm0.7\%$).
+Training loss falls from 2.22 to 1.79 while validation accuracy plateaus near 30--31\%
+(Figure~\ref{fig:q21}). The selected epochs (9, 14, 14) give $27.1\pm0.6\%$ test accuracy.
 
 \begin{figure}[ht]
 \centering
 \includegraphics[width=0.58\linewidth]{q2_1/curves.pdf}
-\caption{Q2.1: training loss and validation accuracy of the linear model per epoch (shaded:
-$\pm$ std over seeds; dotted: best-validation epoch of each seed).}
+\caption{Q2.1: linear training loss and validation accuracy; shading is $\pm$ std,
+dotted lines mark the best-validation epochs.}
 \label{fig:q21}
 \end{figure}
 
 \paragraph{Q2.2.}
-Our MLP flattens the image and stacks hidden layers with configurable depth, width, activation
-and dropout probability, followed by a linear output layer (the softmax is inside the
-cross-entropy loss). We fixed ReLU, Adam \citep{kingma2015adam}, batch size 64, at most 30
-epochs and early stopping with patience 6 on validation accuracy, restoring the best epoch. The
-other choices were tuned on the validation set in four stages, to keep the search affordable on
-a CPU. (1) Depth $\{1,2,3\}$ $\times$ width $\{256, 512, 1024\}$, with learning rate
-$3\cdot10^{-4}$, dropout 0.2 and seed 0: validation accuracy ranged from 32.5 to 35.9\%, best for
-two layers of 512. (2) For $2\times512$, learning rate $\{10^{-4}, 3\cdot10^{-4}, 10^{-3}\}$
-$\times$ dropout \citep{srivastava2014dropout} $\{0, 0.2, 0.5\}$, seed 0: $10^{-3}$ gave the
-lowest accuracy for every dropout value (31.9--34.6\%), and dropout 0.5 was best at the two
-smaller rates (36.6 and 36.4\%). (3) Differences of one point on a single seed can be noise, so
-we evaluated the three finalists over all three seeds. (4) For the winner, we compared a
-constant learning rate with cosine annealing \citep{loshchilov2017sgdr}. Table~\ref{tab:q22}
-shows stages 3 and 4. We selected two hidden layers of 512, dropout 0.5 and Adam with a
-constant learning rate of $3\cdot10^{-4}$. Its paired advantage is small: $+0.3 \pm 0.5$ points
-over $10^{-4}$ and $+0.5 \pm 0.2$ over the cosine schedule.
+Our configurable MLP flattens the image, stacks hidden layers and predicts ten logits.
+We fix ReLU, Adam \citep{kingma2015adam}, batch 64, at most 30 epochs and validation-accuracy
+early stopping with patience 6. The four-stage validation search compares:
+(1) depths $\{1,2,3\}$ and widths $\{256,512,1024\}$ at dropout 0.2 and learning rate
+$3\cdot10^{-4}$, seed 0; (2) rates $\{10^{-4},3\cdot10^{-4},10^{-3}\}$ and dropout
+$\{0,0.2,0.5\}$ \citep{srivastava2014dropout} for the winning $2\times512$ architecture;
+(3) the three finalists over all seeds; (4) constant versus cosine learning rate
+\citep{loshchilov2017sgdr} for the winner (Table~\ref{tab:q22}). We select $2\times512$,
+dropout 0.5 and constant rate $3\cdot10^{-4}$. Its paired advantages over rate $10^{-4}$
+and cosine are small: $0.3\pm0.5$ and $0.5\pm0.2$ points.
 
 \begin{table}[ht]
 \centering
 \small
 \input{\res/q2_2/table_confirm.tex}
-\caption{Q2.2, stages 3--4: validation accuracy and best epoch of each seed ($\star$: selected).}
+\caption{Q2.2: final validation comparisons ($\star$: selected); best epochs per seed.}
 \label{tab:q22}
 \end{table}
 
-On the test set, the selected MLP (6,559,754 parameters) reaches $29.9 \pm 0.5\%$ against
-$27.1 \pm 0.6\%$ for the linear model, and it is better on every seed (paired gains of 3.0, 2.5
-and 3.0 points, 2.8 on average). The price is 53 times more parameters, 96\% of them in the
-first layer ($12{,}288 \times 512$ weights). The learning curves (Figure~\ref{fig:q22}) show
-strong overfitting: the accuracy on the training set, measured in eval mode, rises to 78\% by
-epoch 21, while the mean validation accuracy stays between 30 and 36\%, and the validation loss
-is lowest at epoch 12 and then increases. Dropout and early stopping limit this but do not close
-the gap. Both models score lower on test than on validation (by 6.8 and 4.8 points); choosing
-epochs and hyperparameters on validation may contribute, as it makes the validation numbers
-optimistic.
+Test accuracy is $29.9\pm0.5\%$, versus $27.1\pm0.6\%$ for the linear baseline
+(paired gains 3.0, 2.5, 3.0 points). The MLP has 6,559,754 parameters, 53 times the baseline,
+96\% in its first layer. Figure~\ref{fig:q22} shows overfitting: training accuracy in eval
+mode reaches 78\%, validation stays near 30--36\%, and validation loss rises after epoch 12.
+Dropout and early stopping limit but do not close this gap. Validation-based selection can
+also make validation performance optimistic relative to test.
 
 \begin{figure}[ht]
 \centering
 \includegraphics[width=0.72\linewidth]{q2_2/curves.pdf}
-\caption{Q2.2: learning curves of the selected MLP. Dashed: mini-batch training loss with
-dropout on; solid blue: whole training set in eval mode; dotted: best-validation epochs.}
+\caption{Q2.2: selected MLP curves. Dashed: running training loss with dropout;
+solid blue: training evaluation; dotted: best-validation epochs.}
 \label{fig:q22}
 \end{figure}
 
 \paragraph{Q2.3.}
-Starting from the Q2.2 configuration, we changed one factor at a time: one hidden layer fewer
-($1\times512$), half the width ($2\times256$) and no dropout. To give every run the same budget,
-all runs train for 30 epochs without early stopping and are evaluated at their best-validation
-epoch, with the same three seeds and the same data order for every variant
-(Table~\ref{tab:q23}). Removing dropout ($-2.4 \pm 0.8$ points) or a layer ($-1.5 \pm 1.1$)
-lowered the validation accuracy on all three seeds, while halving the width ($-0.3 \pm 0.4$)
-gave differences of mixed sign: we cannot claim that the narrower network, with 49\% of the
-parameters, is worse. With only three seeds, we read these as consistent trends rather than
-statistically established differences. No variant underfits; all of them overfit. At epoch 30
-the training accuracy is 89.3\% (reference), 96.7\% (one layer), 81.5\% (narrower) and 100\% (no
-dropout), while the validation accuracy is only 33.7, 33.0, 33.4 and 33.3\%. Overfitting is
-strongest without dropout, whose validation loss is lowest at epoch 2 and then climbs from 1.93
-to 4.47, while the reference reaches its minimum at epoch 15 and ends at 2.06. The ``Train''
-column of Table~\ref{tab:q23} is measured at the best-validation epoch, which varies a lot
-between seeds (e.g.\ epochs 2, 23 and 3 without dropout), hence its large standard deviations.
+We change one Q2.2 factor at a time: depth ($1\times512$), width ($2\times256$), or dropout
+(disabled). All runs use 30 epochs without early stopping, the same three seeds/data orders,
+and restore their best-validation epoch (Table~\ref{tab:q23}). Removing dropout
+($-2.4\pm0.8$ points) or a layer ($-1.5\pm1.1$) hurts on every seed. Halving width
+($-0.3\pm0.4$) has mixed signs, so its disadvantage is unclear despite 49\% of the parameters.
+Three seeds support trends, not strong significance claims. All variants overfit: at epoch 30
+the reference reaches 89.3\% train versus 33.7\% validation accuracy; without dropout these
+are 100\% and 33.3\%, and validation loss grows from 1.93 to 4.47. The table's training
+accuracy is measured at each seed's best-validation epoch, explaining its large variability.
 
 \begin{table}[ht]
 \centering
 \small
 \input{\res/q2_3/table_ablation.tex}
-\caption{Q2.3: one-factor changes to the selected MLP (30 epochs, best-validation epoch).
-$\Delta$ val.: paired difference to the reference, in points.}
+\caption{Q2.3: controlled 30-epoch ablations; $\Delta$ validation is paired to the reference.}
 \label{tab:q23}
 \end{table}
 
-The reference is again the best on validation, and its test accuracy is $30.6 \pm 1.1\%$
-(slightly different from Q2.2 because the training protocol is different). Its per-class test
-accuracies are: airplane 58\%, motorcycle 40\%, cat 40\%, giraffe 36\%, bus 34\%, train 28\%,
-dog 24\%, elephant 20\%, truck 15\% and horse 10\%, which is chance level. The most frequent
-confusions (Figure~\ref{fig:q23}), on average over seeds and out of 100 test images per class,
-are dog$\to$cat (29), cat$\to$dog (21), train$\to$bus (20), elephant$\to$giraffe (18) and
-dog$\to$giraffe (18). These pairs may reflect similar backgrounds and colours at $64\times64$
-(pets indoors, large vehicles on streets, animals in the savanna) more than similar shapes;
-airplanes, often seen against the sky, are the easiest class.
+The validation winner is the reference, with $30.6\pm1.1\%$ test accuracy. Per-class test
+accuracies are airplane 58\%, motorcycle 40\%, cat 40\%, giraffe 36\%, bus 34\%, train 28\%,
+dog 24\%, elephant 20\%, truck 15\% and horse 10\% (chance). Main confusions per 100 images
+(Figure~\ref{fig:q23}) are dog$\to$cat (29), cat$\to$dog (21), train$\to$bus (20),
+elephant$\to$giraffe (18) and dog$\to$giraffe (18). Similar backgrounds/colours at $64\times64$
+may explain these pairs; airplanes against sky are easiest.
 
 \begin{figure}[ht]
 \centering
 \includegraphics[width=0.55\linewidth]{q2_3/confusion_matrix.png}
-\caption{Q2.3: test confusion matrix of the selected MLP (row percentages, mean over seeds).}
+\caption{Q2.3: test confusion matrix (row percentages, mean over seeds).}
 \label{fig:q23}
 \end{figure}
 
 \paragraph{Q2.4.}
-Figure~\ref{fig:q24} shows first-layer weights as images. The MLP units are smooth patches of
-colour over large regions, some with a horizontal band across the middle, but without
-recognisable object shapes; the correlation between horizontally adjacent weights is 0.62. The
-linear templates look like noise (correlation 0.01) and show no class shape, possibly because,
-with the small learning rate selected in Q2.1, the weights stay close to their random
-initialisation in 20 epochs.
-
-(i) Shifting the test images by up to 4 pixels changes the MLP accuracy by less than one point,
-within the seed variability, but larger shifts hurt: at 8 pixels it drops from $29.9 \pm 0.5\%$
-to $28.0 \pm 1.1\%$ horizontally and to $24.2 \pm 0.7\%$ vertically (the vacated pixels are set
-to the mean colour). With circular horizontal shifts, which lose no content, it stays at
-$29.5 \pm 1.1\%$. The linear model goes from $27.1 \pm 0.6\%$ to $25.2 \pm 0.4\%$ at 8 pixels. An
-MLP has no translation equivariance: a shifted object meets different weights. Possible reasons
-why small shifts matter little are that the learned weights are smooth and the objects are
-large; vertical shifts may hurt more because the images have a fairly consistent vertical layout
-(sky above, ground below).
-
-(ii) After retraining from scratch on images with one fixed random permutation of the pixel
-positions, the MLP reaches $30.5 \pm 0.1\%$ test accuracy ($35.9 \pm 0.4\%$ validation), against
-$29.9 \pm 0.5\%$ ($36.7 \pm 0.5\%$) on the original images. The paired test difference is small
-($+0.1$, $+0.4$ and $+1.2$ points), and three seeds are too few to pin down its size. As
-shown in Q1.1(c), the retrained first layer can absorb the permutation ($W' = WP^{-1}$). Its
-weights look like noise (correlation 0.02), but once the permutation is undone they show the
-same smooth patches as before (0.56). So the MLP uses position-specific weights but imposes no
-spatial neighbourhood or translation symmetry: a fixed pixel permutation keeps what it can learn
-after retraining, and any use of locality or invariance has to be learned from the data at each
-position, with many parameters (6.6M for 6,500 images).
+First-layer MLP units show smooth colour patches but no recognisable objects
+(Figure~\ref{fig:q24}); adjacent-weight correlation is 0.62. Linear templates look noisy
+(0.01), possibly remaining near initialization with the small rate and 20-epoch budget.
+(i) Shifts up to 4 pixels change MLP accuracy by less than one point; at 8 pixels it falls
+from $29.9\pm0.5\%$ to $28.0\pm1.1\%$ horizontally and $24.2\pm0.7\%$ vertically, filling
+vacated pixels with the mean colour. Circular horizontal shifts retain $29.5\pm1.1\%$;
+the linear baseline reaches $25.2\pm0.4\%$ with an ordinary 8-pixel shift. Smooth weights and
+large objects may explain small-shift tolerance; vertical layout and lost content also matter.
+(ii) Retraining with one fixed pixel permutation gives $30.5\pm0.1\%$ test accuracy
+($35.9\pm0.4\%$ validation), close to the original. As Q1.1(c) shows, the first layer can
+absorb the permutation. Its weights look noisy (correlation 0.02), but undoing the permutation
+restores smoothness (0.56). The MLP imposes neither neighbourhood structure nor translation
+symmetry: position-specific weights and any spatial regularities are learned from data.
 
 \begin{figure}[ht]
 \centering
 \includegraphics[width=0.72\linewidth]{q2_4/weights.pdf}
-\caption{Q2.4: first-layer weights as images (seed 0). Rows: linear class templates; 10 random
-MLP units; the same units for the MLP trained on permuted pixels, as learned and with the
-permutation undone.}
+\caption{Q2.4: linear templates, MLP units and permuted-input MLP units (learned and unpermuted).}
 \label{fig:q24}
 \end{figure}
 
@@ -337,214 +239,150 @@ permutation undone.}
 \section*{Part 3: Image Captioning with an RNN Decoder}
 
 \paragraph{Q3.1.}
-Our tokenizer lowercases each caption and splits it into runs of letters and digits and single
-punctuation marks (\texttt{"A dog, on the grass."} becomes \texttt{a dog , on the grass .}).
-The vocabulary is built from the 32,500 training captions only. Tokens seen fewer than five
-times map to \texttt{<unk>}; with \texttt{<pad>}, \texttt{<bos>}, \texttt{<eos>} and
-\texttt{<unk>} (ids 0--3) this gives 2,184 entries, which still cover 98.05\% of the training
-token occurrences. On the validation captions, 1,290 of 55,387 tokens (2.33\%, punctuation
-included, special tokens excluded) become \texttt{<unk>}. The threshold is a trade-off: keeping
-every training token gives 6,550 entries and 0.87\% \texttt{<unk>}, while a threshold of 10
-gives 1,443 entries and 3.52\%. We did not tune it for caption quality. Training captions have
-$11.2 \pm 2.5$ tokens (median 11, 95th percentile 15, range 7--53), and validation and test
-captions are very similar ($11.1$ on average).
-\texttt{encode} wraps each caption in \texttt{<bos>} and \texttt{<eos>}. The provided loaders
-use one item per (image, caption) pair, so every image appears five times per epoch, and they
-right-pad each mini-batch with \texttt{<pad>} to its longest caption. With batch 64, 42.1\% of
-the positions of a training epoch are padding. The decoder reads the caption without its last
-token and predicts it without \texttt{<bos>}. The cross-entropy uses
-\texttt{ignore\_index}$=$\texttt{<pad>}, so padded targets add nothing to the sum and are not
-counted in the mean, while \texttt{<eos>} is a target and the model learns when to stop. Since
-the GRU is causal and the padding always comes after \texttt{<eos>}, it cannot change the
-predictions at real positions. We check this on a padded batch: the loss equals the mean
-cross-entropy over the non-padding targets.
+We lowercase captions and split words/digits and individual punctuation. Tokens occurring
+fewer than five times in the 32,500 training captions map to \texttt{<unk>}. Including
+\texttt{<pad>}, \texttt{<bos>}, \texttt{<eos>} and \texttt{<unk>} (ids 0--3), the vocabulary
+has 2,184 entries, covers 98.05\% of training tokens and gives 2.33\% unknown validation
+tokens. Training lengths are $11.2\pm2.5$ tokens (median 11, 95th percentile 15, range 7--53);
+validation/test average 11.1. The loader uses one item per image--caption pair (five per image).
+Our \texttt{encode} adds \texttt{<bos>/<eos>}; batches are right-padded to the longest caption. 42.1\% of training
+positions are padding at batch 64. Inputs exclude the final token and targets exclude
+\texttt{<bos>}. Cross-entropy with \texttt{ignore\_index=pad\_id} excludes padding from the
+sum and mean but learns \texttt{<eos>}. Padding follows \texttt{<eos>} and cannot affect earlier
+causal predictions; a padded-batch check matches the mean loss over real targets.
 
 \paragraph{Q3.2.}
-The image encoder is the MLP selected in Q2.2 (two ReLU layers of 512 units, dropout 0.5)
-without its output layer, initialized at random and trained jointly with the decoder. Its
-512-dimensional output goes through a linear layer and a tanh to become the initial hidden
-state of a GRU with 512 units, which reads 256-dimensional word embeddings; a linear layer maps
-each hidden state to scores over the 2,184 tokens (9.68M parameters in total). We train with
-teacher forcing and the token-level cross-entropy of Q3.1, using Adam, batch 64, gradient norm
-clipped at 5, and early stopping with patience 3 on the validation loss (the best epoch is
-restored). Between learning rates $3\cdot10^{-4}$ and $10^{-3}$, chosen on seed 0, the first
-gave the lower validation loss (2.491 against 2.548); the seed-0 run is reused and seeds 1 and
-2 are trained with it. Captions are generated greedily, up to 20 tokens.
-
-Figure~\ref{fig:q32} shows the curves. The validation loss drops quickly in the first four
-epochs and then flattens, reaching its minimum at epochs 9, 10 and 11, after which it starts
-to rise, while the training loss keeps going down (to 1.95--2.04 at each seed's final epoch):
-the model starts to overfit late, and early stopping keeps the best epoch.
-Table~\ref{tab:q32} gives the final loss, perplexity and BLEU-4; the three seeds are almost
-identical, and validation and test agree.
+The Q2.2 MLP without its classifier is initialized randomly and trained jointly with a GRU.
+Its 512 features pass through a linear layer and tanh to initialize 512 GRU units, with
+256-dimensional embeddings and a vocabulary projection (9.68M parameters). We use teacher
+forcing, Adam, batch 64, gradient clipping at 5, at most 20 epochs and validation-loss early
+stopping with patience 3. On seed 0, rate $3\cdot10^{-4}$ beats $10^{-3}$ (validation loss
+2.491 versus 2.548); we reuse that run and train seeds 1--2 with it. Greedy generation is
+limited to 20 tokens. Validation loss bottoms at epochs 9, 10 and 11 while training loss
+continues to 1.95--2.04, indicating late overfitting (Figure~\ref{fig:q32}). Validation/test
+loss and perplexity agree closely (Table~\ref{tab:q32}).
 
 \begin{figure}[ht]
 \centering
 \includegraphics[width=0.72\linewidth]{q3_2/curves.pdf}
-\caption{Q3.2: loss and perplexity per epoch (mean over seeds 0--2; dotted: best epoch of each
-seed). Training: running mean over each epoch's mini-batches, with dropout on.}
+\caption{Q3.2: loss/perplexity over seeds 0--2; dotted: best epochs. Training uses running
+mini-batch loss with dropout on.}
 \label{fig:q32}
 \end{figure}
 
 \begin{table}[ht]
 \centering
 \input{\res/q3_2/table_results.tex}
-\caption{Q3.2: loss, perplexity and greedy BLEU-4 of the MLP captioner (seeds 0--2).}
+\caption{Q3.2: teacher-forced loss/perplexity and greedy BLEU-4 (seeds 0--2).}
 \label{tab:q32}
 \end{table}
 
-Generated test captions average 11.1 tokens, close to the references, but over the 1,000 test
-images each model uses only 72--85 distinct tokens and 149--185 distinct bigrams
-(Figure~\ref{fig:q32ex}, Appendix, shows 8 test images). The model does learn some
-image--sentence associations: a train on its tracks gets \emph{``a train is on a track near a
-building''}. But the same sentence is also given to two different pictures of buses, and only
-$25.5 \pm 1.0\%$ of the test captions name the labelled class. Other errors swap the main
-object, as an elephant behind a fence that becomes \emph{``a man riding a horse in a field''}.
-BLEU-4 does not penalize such swaps much: \emph{``a giraffe standing in a field with trees in the
-background''}, for an elephant, scores 63.4 sentence BLEU-4, because \emph{``standing in a
-field''} and \emph{``with trees in the background''} match two different references.
+Test captions average 11.1 tokens but use only 72--85 distinct words and 149--185 bigrams.
+The eight examples in Figure~\ref{fig:q32ex} (Appendix) include correct train descriptions,
+repetition of that description for buses, and object swaps. Only $25.5\pm1.0\%$ mention the
+labelled class. A giraffe caption for an elephant still scores 63.4 sentence BLEU-4 through
+shared phrases such as ``standing in a field'': overlap need not ensure object correctness.
 
 \paragraph{Q3.3.}
-\emph{(a)} We compare four captioners with the decoder and training protocol of Q3.2 (learning
-rate chosen on the validation loss of seed 0; $3\cdot10^{-4}$ was selected for all four). The
-\emph{MLP} encoder is the one of Q3.2. The \emph{CNN} encoder is the convolutional part of our
-Q2.5 CNN (two $3\times3$ convolutions with 128 channels, ReLU and max-pooling), whose
-$16\times16\times128$ output we average-pool to $4\times4$ (a 2,048-dimensional vector), to keep
-the layer that initializes the GRU at about 1M parameters; the pooling size was not tuned. A
-\emph{joint} encoder starts from random weights and is trained with the decoder. A \emph{frozen}
-encoder comes from a classifier we trained on the class labels, one per seed (the Q2.2 MLP, and
-the Q2.5 CNN with Adam, learning rate $3\cdot10^{-4}$, at most 20 epochs and early stopping on
-validation accuracy); its weights get no gradient and its dropout stays off. Frozen and joint
-therefore differ in two ways at once: pretraining with labels, and freezing.
-Table~\ref{tab:q33} shows that the CNN encoder is much better than the MLP, in BLEU-4 and in
-perplexity, with less than half the total parameters (its encoder has 151K parameters, against
-6.6M for the MLP). Within each seed, freezing the pretrained encoder raised the test BLEU-4 by
-$1.12 \pm 0.70$ for the MLP and $0.57 \pm 0.55$ for the CNN (positive in all six pairs), but for
-the MLP it also raised the test perplexity, from 12.29 to 12.92. Frozen encoders also gave more
-varied captions: 163 and 189 distinct test tokens, against 79 and 140 for the joint ones. In our
-experiments the CNN was both the better classifier (48.5\% against 29.7\% test accuracy) and the
-better captioner. Within the CNN, however, the joint encoder reaches a higher linear-probe
-accuracy than the frozen one (55.1\% against 51.6\%) without a higher BLEU-4. Over the 12 runs,
-the probe accuracy, the class mention accuracy and BLEU-4 are correlated (Figure~\ref{fig:q33},
-Appendix), but this comes mostly from the gap between the MLP and the CNN groups.
+\emph{(a)} We compare MLP/CNN encoders, each joint or frozen, with the Q3.2 decoder and
+training protocol; seed-0 validation selects rate $3\cdot10^{-4}$ for all four. Joint encoders
+start randomly. Frozen encoders are pretrained on classification per seed, selected on
+validation accuracy, and keep gradients and dropout off. Pretraining and freezing therefore
+both change. The CNN uses two $3\times3$, 128-channel convolutions, ReLU and max-pooling;
+its $16\times16\times128$ output is average-pooled to $4\times4$ (2,048 features; not tuned).
+This keeps the GRU initialization layer near 1M parameters. CNN pretraining uses Adam,
+rate $3\cdot10^{-4}$, at most 20 epochs and early stopping.
 
 \begin{table}[ht]
 \centering
 {\small\setlength{\tabcolsep}{4pt}
 \input{\res/q3_3/table_captioning.tex}}
-\caption{Q3.3(a): trainable and total parameters, validation BLEU-4 and test loss, perplexity
-and BLEU-4 of the four captioners (greedy decoding; seeds 0--2).}
+\caption{Q3.3(a): parameter counts and caption metrics (greedy; seeds 0--2).}
 \label{tab:q33}
 \end{table}
 
-\emph{(b)} Table~\ref{tab:q33b} adds the class mention accuracy, computed with the provided
-synonym list, next to the test accuracy of the classifier each frozen encoder comes from and of
-a linear probe trained on the encoder features (selected on validation; for the CNN it uses the
-pooled 2,048 features of the captioner, while the classifier reads all 32,768). For the frozen
-encoders the class mention accuracy is close to the classifier accuracy (29.7 and 29.7\% for the
-MLP, 50.1 and 48.5\% for the CNN), and for the joint encoders it is a few points below the probe
-accuracy. The metrics measure different things. Classification and probe accuracy say whether
-the image features separate the ten classes, but nothing about the sentence, and they force a
-single top-1 choice. Class mention only checks that the caption contains an accepted word for
-the class: it ignores the rest of the sentence, misses unlisted synonyms, and also counts a
-caption that names a wrong object as well. BLEU-4 measures $n$-gram overlap with the five
-references, so it rewards common phrasing and scene words even when the object is wrong (the
-giraffe example of Q3.2), and it misses correct captions worded differently.
+The CNN improves BLEU-4/perplexity with less than half the total parameters (151K encoder
+parameters versus 6.6M). Freezing raises paired test BLEU-4 by $1.12\pm0.70$ for MLP and
+$0.57\pm0.55$ for CNN, positive in all six pairs, but raises MLP perplexity from 12.29 to
+12.92. Frozen captions use 163/189 distinct words versus 79/140 for joint MLP/CNN. The CNN
+is both the better classifier (48.5\% versus 29.7\%) and captioner. However, CNN joint has
+higher probe accuracy than frozen (55.1\% versus 51.6\%) without higher BLEU-4, so the
+relationship is not monotonic. Correlations across the 12 runs largely reflect the MLP--CNN
+gap (Figure~\ref{fig:q33}, Appendix).
+
+\emph{(b)} Table~\ref{tab:q33b} uses the provided class synonym list and a linear probe
+selected on validation. CNN probes use pooled 2,048-dimensional captioner features, whereas
+the pretrained classifier reads 32,768 features. Frozen class mention is close to classifier
+accuracy; joint mention is below probe accuracy. Classification/probing measures class
+separability with a forced top-1 choice, not sentence quality. Class mention ignores the rest
+of the sentence, unlisted synonyms and additional wrong objects. BLEU-4 measures overlap
+with five references, rewarding familiar scene phrases even with the wrong class and missing
+correct paraphrases. These metrics capture complementary properties.
 
 \begin{table}[ht]
 \centering
 \input{\res/q3_3/table_class_mention.tex}
-\caption{Q3.3(b): test accuracy of the pretrained classifier (frozen encoders only) and of a
-linear probe on the encoder features, and class mention accuracy of the captions (test; seeds
-0--2).}
+\caption{Q3.3(b): test classifier/probe and class mention accuracy (seeds 0--2).}
 \label{tab:q33b}
 \end{table}
 
 \paragraph{Q3.4.}
-\emph{(a)} We decode the saved seed-0 MLP--GRU captioner of Q3.2 on CPU,
-keeping its weights, vocabulary, image normalization and 20-token generation limit fixed.
-Its greedy metrics and eight saved example captions match the original Q3.2 run exactly.
-At each step we retain the $B$ highest-scoring extensions of the active prefixes, for
-$B\in\{1,3,5\}$, using cumulative log-probability for pruning. Extensions ending in
-\texttt{<eos>} are stored separately and never extended. We compare two final rankings of
-the completed captions:
+\emph{(a)} We compare Q3.2 seeds 0--2, keeping weights, vocabulary and normalization
+fixed within each seed. Seed 0 uses its original weights; seeds 1--2 are recovered by
+retraining the already selected Q3.2 configuration, without a new hyperparameter search.
+Recovered validation histories and all greedy metrics match Q3.2 exactly.
+Decoding uses a Colab T4 GPU. For beams $B=1,3,5$, final rankings are
 \begin{equation*}
-s(y)=\sum_{t=1}^{L}\log p(y_t\mid y_{<t},x),
-\qquad
-s_{\mathrm{norm}}(y)=\frac{s(y)}{L},
+s(y)=\sum_{t=1}^L\log p(y_t\mid y_{<t},x),\qquad s_{\mathrm{norm}}(y)=s(y)/L,
 \end{equation*}
-where $L$ counts predicted tokens including \texttt{<eos>} but not \texttt{<bos>}.
-If no caption finishes within the limit, we rank the remaining truncated prefixes instead.
-With $B=1$ the search follows the greedy path, so its captions are reused for both rankings.
-Table~\ref{tab:q34a} compares corpus BLEU-4, average decoded length (special tokens excluded),
-and distinct word and bigram counts over the same 1,000 images in each split. These results
-are for one fixed checkpoint, rather than averages over seeds.
+with $L$ including \texttt{<eos>}, excluding \texttt{<bos>}. Prefix pruning always uses
+raw scores; completed captions are stored separately and never extended. If nothing
+finishes within 20 tokens, we rank truncated prefixes. Beam 1 equals greedy.
+Table~\ref{tab:q34a} reports mean $\pm$ sample std over the three seeds, on 1,000 images
+per split. Metric lengths exclude special tokens; diversity counts are computed per seed.
 
 \begin{table}[ht]
 \centering
-\small
-\input{\res/q3_4/table_decoding.tex}
-\caption{Q3.4(a): decoding comparison for the same saved Q3.2 seed-0 model.
-Words and bigrams are distinct counts over all generated captions in each split.}
+{\small\setlength{\tabcolsep}{3pt}
+\input{\res/q3_4/table_decoding.tex}}
+\caption{Q3.4(a): decoding scores over seeds 0--2; words/bigrams count distinct types per split.}
 \label{tab:q34a}
 \end{table}
 
-With raw scores, $B=5$ gives the highest validation BLEU-4 (10.92 versus 9.09 for greedy),
-and raises test BLEU-4 from 8.22 to 9.60, while shortening the average test caption from
-10.90 to 10.10 tokens. Length normalization at $B=5$ increases test length to 11.53 tokens,
-distinct words from 84 to 95 and bigrams from 175 to 198; test BLEU-4 also rises slightly
-to 9.74, although validation BLEU-4 drops to 10.75. Its benefit is not uniform: at $B=3$,
-normalization increases test diversity from 86 words/179 bigrams to 92/198 but reduces
-BLEU-4 from 9.04 to 8.57. Increasing the raw beam from 3 to 5 improves BLEU-4 while slightly
-reducing diversity. Thus a wider search costs more computation and need not produce more
-varied captions; length normalization counters the short-caption preference but can trade
-BLEU-4 for longer, more diverse outputs. The highest validation score favours raw $B=5$;
-the test results are reported for all settings without using them to select a configuration.
+Validation favours raw beam 5 ($10.72\pm 0.65$ BLEU-4 versus greedy's $8.83\pm 0.39$).
+On test it obtains $9.99\pm 0.45$ versus $8.72\pm 0.52$ for greedy, a paired change
+of $+1.27\pm 0.09$ points. Raw beam 5 changes mean test length from greedy's
+$11.13\pm 0.26$ to $10.56\pm 0.41$ tokens. At beam 5, normalization changes length by
+$+1.04\pm 0.34$ tokens and BLEU-4 by $-0.41\pm 0.52$ points (paired by seed).
+Its test diversity is $92.7\pm 2.5$ words/$184.3\pm 15.2$ bigrams, versus
+$83.7\pm 3.5$/$166.3\pm 12.5$ for raw scoring. Normalization reduces the length
+penalty; wider beams cost more, and neither guarantees better BLEU-4 or diversity.
+Three seeds quantify variability but do not support strong significance claims.
+Settings are compared on validation; test scores do not determine the selected setting.
 
-\emph{(b)} \emph{(i)} Fix an image $x$ and vocabulary
-$\{a,b,\texttt{<eos>}\}$. Define the next-token probabilities, conditioned on $x$ and
-the prefix in each row, as follows:
-\begin{center}
-\begin{tabular}{l c c c}
-\toprule
-Prefix & $p(a)$ & $p(b)$ & $p(\texttt{<eos>})$ \\
-\midrule
-Empty & 0.60 & 0.35 & 0.05 \\
-$a$ & 0.25 & 0.25 & 0.50 \\
-$b$ & 0.005 & 0.005 & 0.99 \\
-Any prefix of at least two words & 0.05 & 0.05 & 0.90 \\
-\bottomrule
-\end{tabular}
-\end{center}
-Greedy first chooses $a$ and then \texttt{<eos>}, giving
-\begin{equation*}
-p(a,\texttt{<eos>}\mid x)=0.60\cdot0.50=0.30,
-\qquad
-p(b,\texttt{<eos>}\mid x)=0.35\cdot0.99=0.3465>0.30.
-\end{equation*}
-The caption consisting only of \texttt{<eos>} has probability 0.05. Any caption with
-at least two ordinary words has a two-word prefix of probability at most
-$0.60\cdot0.25=0.15$, and subsequent factors cannot increase it. Thus
-$(b,\texttt{<eos>})$ is the most probable caption, which greedy misses by committing
-to the locally more probable first word.
+\newpage
 
-\emph{(ii)} By the chain rule, extending any unfinished prefix gives
+\emph{(b.i)} Fix $x$ and vocabulary $\{a,b,\texttt{<eos>}\}$. Let the probabilities of
+$(a,b,\texttt{<eos>})$ at the start, after $a$, and after $b$ be respectively
+$(0.60,0.35,0.05)$, $(0.25,0.25,0.50)$ and $(0.005,0.005,0.99)$; after any two or more
+ordinary words use $(0.05,0.05,0.90)$. Greedy picks $a$ then \texttt{<eos>}, but
 \begin{equation*}
-p(y_{1:t+1}\mid x)
-=p(y_{1:t}\mid x)\,p(y_{t+1}\mid y_{1:t},x)
-\leq p(y_{1:t}\mid x),
+p(a,\texttt{<eos>}\mid x)=0.60\cdot0.50=0.30
+<0.35\cdot0.99=0.3465=p(b,\texttt{<eos>}\mid x).
 \end{equation*}
-because every conditional probability lies in $[0,1]$. Each extra factor can therefore
-reduce probability; equivalently, each extra log-probability is non-positive. Maximizing
-the raw product can favour early termination and short captions. This is a tendency:
-arbitrary finished captions can have different prefixes and termination probabilities.
-Length normalization ranks $s(y)/L$, or equivalently the geometric mean
-$p(y\mid x)^{1/L}$, where $L$ includes \texttt{<eos>}. If every predicted token has
-probability $q\in(0,1)$, the raw score is $q^L$, which decreases with length, whereas
-the normalized log-score is $L\log(q)/L=\log(q)$, independent of length. This reduces
-the cumulative length penalty and can favour longer captions with better average
-token probabilities, while remaining a decoding heuristic rather than a guarantee of
-higher BLEU-4.
+The empty caption has probability 0.05; any caption with at least two ordinary words has a prefix
+of probability at most $0.60\cdot0.25=0.15$, and further factors cannot increase it.
+Thus $b,\texttt{<eos>}$ is globally best.
+
+\emph{(b.ii)} Every conditional probability is in $[0,1]$, so
+\begin{equation*}
+p(y_{1:t+1}\mid x)=p(y_{1:t}\mid x)p(y_{t+1}\mid y_{1:t},x)\leq p(y_{1:t}\mid x).
+\end{equation*}
+Extra non-positive log-probabilities favour short outputs, although arbitrary completed
+captions can follow different prefixes. Normalizing by $L$ ranks geometric mean token
+probability, $p(y\mid x)^{1/L}$: if every factor is $q\in(0,1)$, raw probability $q^L$
+shrinks with length, while the mean log-score stays $\log q$. This reduces the length
+penalty without guaranteeing better caption quality.
 
 
 % Part 4 (bonus) is not attempted, so the page limit is 8 pages.
@@ -553,6 +391,7 @@ higher BLEU-4.
 % \paragraph{Q4.2.} Your answer.
 
 
+\clearpage
 \bibliographystyle{plainnat}
 \bibliography{references}
 

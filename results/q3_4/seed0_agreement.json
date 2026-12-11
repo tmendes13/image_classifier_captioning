@@ -1,0 +1,14 @@
+{
+  "validation": {
+    "matching_seed0_greedy_captions": 1000,
+    "total": 1000,
+    "previous_bleu4": 9.09101790281385,
+    "current_bleu4": 9.09101790281385
+  },
+  "test": {
+    "matching_seed0_greedy_captions": 1000,
+    "total": 1000,
+    "previous_bleu4": 8.218890189447809,
+    "current_bleu4": 8.218890189447809
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "python": "3.13.18",
+  "torch": "2.14.1+cu130",
+  "cuda": "13.0",
+  "gpu": "Tesla T4",
+  "input_files_sha256": {
+    "q3_4_decoding.py": "6d72db4146e29ea420ef1685a3e2e0b71a578ae4fbba5e52acd1aa188a5a1ead",
+    "q3_2_captioner.py": "cb77f981adbd41241ae2aed645e8504aeabc35290e9a781a5185e716b8d85421",
+    "captioning.py": "82521c0097b4151ddff3a7ba6832da3dc230eeeeb5eef76e527b4c6c37521be1",
+    "common.py": "d1aae48fb64dd630bfe62544331e6386ae9e90a53aeddd6be2020a1bc329a2a9",
+    "models.py": "b374aaf7e275f3f3f1b25e4a381565265e6caefc72131bfb5059f66d072f7619",
+    "data.py": "4cbf8a2d86d005f7571ceb37df7e14e2a158a1eb2018e7febb6da6f89ae6878a",
+    "load_data.py": "49e2ee75fad6f0af3178b4e5fbad6f5a6d592d464428e3915602d742a68ab057",
+    "metrics.py": "d41a59c1707dd0fd456ab0a9d154a9b97fdb4686c365fc47366444eeb277213c",
+    "train.py": "2f845346fb507886a9c5c37c115f220c773bdbed547bd244a537c2441291b3de",
+    "requirements.txt": "b99271be9e8d1c67d983e7f83a4e5b74762fd61a829e2beb18ff9a0281f4998d",
+    "results/q3_2/results.json": "d28c5bbc22a6952b34ec389a2d88668732afb4d2cb2eef431c1d4b128abc8da9",
+    "results/q2_2/best_config.json": "3977d8064aad63989fc789166276c3da77414c9c73303849f7d63761d74313fc",
+    "checkpoints/q3_2_seed0.pt": "b1827289860ef291be298d5e66837a3bce34158fd2ce21c1a573c3d5f862d338"
+  }
+}

@@ -9,7 +9,7 @@
    whose caption does not name the class of the image).
 
 Reads results/q2_2/best_config.json (the encoder architecture). Writes results.json,
-table_results.tex, curves.* and examples.* to results/q3_2/, and the model of the first seed,
+table_results.tex, curves.* and examples.* to results/q3_2/, and the model of each seed,
 with its vocabulary, to checkpoints/q3_2_seed<seed>.pt (for Q3.4; not submitted).
 --quick trains for 2 epochs only, writes to results/q3_2_quick/ and saves no checkpoint.
 Usage: python q3_2_captioner.py [--seeds 0 1 2] [--quick]
@@ -131,15 +131,17 @@ def main():
     for seed in args.seeds:
         if seed == args.seeds[0]:
             model, history = search[config["lr"]]
-            if not args.quick:
-                os.makedirs("checkpoints", exist_ok=True)
-                torch.save({"state_dict": {k: v.cpu() for k, v in model.state_dict().items()},
-                            "itos": vocab.itos, "config": config, "encoder": encoder_config},
-                           os.path.join("checkpoints", f"q3_2_seed{seed}.pt"))
         else:
             print(f"--- seed {seed}")
             model, history = train_captioner(config, seed, lambda: mlp_encoder(encoder_config),
                                              vocab, captions)
+        if not args.quick:
+            os.makedirs("checkpoints", exist_ok=True)
+            checkpoint_path = os.path.join("checkpoints", f"q3_2_seed{seed}.pt")
+            torch.save({"state_dict": {k: v.cpu() for k, v in model.state_dict().items()},
+                        "itos": vocab.itos, "config": config, "encoder": encoder_config,
+                        "seed": seed, "history": history}, checkpoint_path + ".part")
+            os.replace(checkpoint_path + ".part", checkpoint_path)
         results, generated = {}, {}
         for split in SPLITS:
             results[split], generated[split] = evaluate_split(model, split, vocab, captions,

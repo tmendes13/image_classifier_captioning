@@ -1,20 +1,11 @@
-"""Q3.3: MLP vs CNN encoder, frozen (pretrained on classification) vs jointly trained encoder.
+"""Q3.3: classifier pretraining and captioner analysis in one file.
 
-Four captioners, each with 3 seeds, all with the Q3.2 decoder and training settings:
-  mlp_joint   the Q2.2 MLP (without its output layer), trained from scratch with the decoder
-  mlp_frozen  the same MLP pretrained on classification (q3_3_pretrain.py), frozen
-  cnn_joint   the CNN features (+ 4x4 average pooling), trained from scratch with the decoder
-  cnn_frozen  the same CNN pretrained on classification, frozen
-For every captioner (seed s uses the classifier pretrained with seed s):
-  - parameters (trainable and total), loss / perplexity (teacher forcing), BLEU-4, class mention
-    accuracy and the other caption metrics of the greedy captions, on validation and test;
-  - a linear probe on the encoder's features (trained on the training set, stopped on validation),
-    so that "how much class information does the encoder carry" is measured the same way for the
-    frozen and the jointly trained encoders.
-Then: tables, Spearman rank correlations and scatter plots relating the three metrics.
-
-Run q3_3_pretrain.py first. Writes results.json, table_captioning.tex, table_class_mention.tex
-and relations.* to results/q3_3/. Usage: python q3_3_analysis.py [--seeds 0 1 2] [--quick]
+The original training, probe, metrics and output calculations are unchanged.
+Stages:
+  --stage pretrain   train classification encoders and save their checkpoints
+  --stage analysis   compare the four captioners (default; requires pretraining)
+  --stage all        run pretraining followed by analysis
+Usage: python q3_3_analysis.py [--stage all] [--seeds 0 1 2] [--pool 4] [--quick]
 """
 
 import argparse
@@ -29,9 +20,9 @@ import torch.nn.functional as F
 from torch import nn
 
 from captioning import caption_data, references, train_captioner
-from cnn_model import CNN, CNN_KWARGS, checkpoint_path, results_dir
-from common import (build_mlp, classification_loaders, load_json, mean_std, save_figure, save_json,
-                    train_eval_loader, write_table)
+from cnn_model import (CNN, CNN_CONFIG, CNN_KWARGS, build_cnn, checkpoint_path, results_dir)
+from common import (build_mlp, classification_loaders, evaluate, load_json, mean_std,
+                    save_figure, save_json, train_classifier, train_eval_loader, write_table)
 from load_data import load_coco_dominant10
 from q3_2_captioner import CONFIG, LRS, SPLITS, evaluate_split
 from train import count_parameters, get_device, set_seed
@@ -147,12 +138,36 @@ def spearman(x, y):
     return ((rx * ry).sum() / (rx.pow(2).sum() * ry.pow(2).sum()).sqrt()).item()
 
 
-def main():
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--seeds", type=int, nargs="+", default=[0, 1, 2])
-    parser.add_argument("--pool", type=int, default=4, help="average-pool size of the CNN features")
-    parser.add_argument("--quick", action="store_true", help="2 epochs, to check that it runs")
-    args = parser.parse_args()
+def run_pretraining(args):
+    mlp_config = load_json(os.path.join("results", "q2_2", "best_config.json"))
+    cnn_config = dict(CNN_CONFIG)
+    if args.quick:
+        for cfg in (mlp_config, cnn_config):
+            cfg.update(epochs=2, patience=None)
+    device = get_device()
+    data = load_coco_dominant10()
+    results = {}
+    for kind, cfg, build in (("mlp", mlp_config, build_mlp), ("cnn", cnn_config, build_cnn)):
+        loaders = classification_loaders(data, cfg["batch_size"])
+        results[kind] = {"config": cfg, "seeds": {}}
+        for seed in args.seeds:
+            model, h = train_classifier(cfg, seed, loaders, build_model=build, device=device)
+            _, test_acc = evaluate(model, loaders[2])
+            path = checkpoint_path(kind, seed, args.quick)
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            torch.save({"state_dict": {k: v.cpu() for k, v in model.state_dict().items()},
+                        "config": cfg}, path)
+            results[kind]["seeds"][str(seed)] = {"val_acc": h["val_acc_best"], "test_acc": test_acc,
+                                                 "best_epoch": h["best_epoch"],
+                                                 "num_parameters": h["num_parameters"]}
+            print(f"[{kind}, seed {seed}] val {100 * h['val_acc_best']:.2f}%, "
+                  f"test {100 * test_acc:.2f}% (best epoch {h['best_epoch']}/{h['epochs_run']})",
+                  flush=True)
+    save_json(results, os.path.join(results_dir(args.quick), "classifiers.json"))
+    print("saved", os.path.join(results_dir(args.quick), "classifiers.json"))
+
+
+def run_analysis(args):
     assert len(set(args.seeds)) == len(args.seeds), "repeated seeds"
     out = results_dir(args.quick)
     os.makedirs(out, exist_ok=True)
@@ -262,6 +277,19 @@ def main():
               f"{100 * t['probe_test_acc'][0]:.1f} ± {100 * t['probe_test_acc'][1]:.1f}")
     print("Spearman rank correlations (12 points):", correlations)
     print(f"saved everything to {out}/")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--stage", choices=("pretrain", "analysis", "all"), default="analysis")
+    parser.add_argument("--seeds", type=int, nargs="+", default=[0, 1, 2])
+    parser.add_argument("--pool", type=int, default=4, help="average-pool size of the CNN features")
+    parser.add_argument("--quick", action="store_true", help="2 epochs, to check that it runs")
+    args = parser.parse_args()
+    if args.stage in ("pretrain", "all"):
+        run_pretraining(args)
+    if args.stage in ("analysis", "all"):
+        run_analysis(args)
 
 
 if __name__ == "__main__":

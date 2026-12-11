@@ -1,20 +1,20 @@
-\begin{tabular}{l l r r r r r}
+\begin{tabular}{l l r c c c c}
 \toprule
-Split & Ranking & Beam & BLEU-4 & Avg. length & Words & Bigrams \\
+Split & Ranking & Beam & BLEU-4 & Length & Words & Bigrams \\
 \midrule
-Validation & Greedy & 1 & 9.09 & 10.82 & 77 & 158 \\
-Validation & Log-prob. & 1 & 9.09 & 10.82 & 77 & 158 \\
-Validation & Log-prob. / length & 1 & 9.09 & 10.82 & 77 & 158 \\
-Validation & Log-prob. & 3 & 10.44 & 10.27 & 83 & 175 \\
-Validation & Log-prob. / length & 3 & 10.49 & 10.84 & 87 & 184 \\
-Validation & Log-prob. & 5 & 10.92 & 10.14 & 84 & 172 \\
-Validation & Log-prob. / length & 5 & 10.75 & 11.46 & 101 & 211 \\
-Test & Greedy & 1 & 8.22 & 10.90 & 72 & 149 \\
-Test & Log-prob. & 1 & 8.22 & 10.90 & 72 & 149 \\
-Test & Log-prob. / length & 1 & 8.22 & 10.90 & 72 & 149 \\
-Test & Log-prob. & 3 & 9.04 & 10.24 & 86 & 179 \\
-Test & Log-prob. / length & 3 & 8.57 & 10.88 & 92 & 198 \\
-Test & Log-prob. & 5 & 9.60 & 10.10 & 84 & 175 \\
-Test & Log-prob. / length & 5 & 9.74 & 11.53 & 95 & 198 \\
+Validation & Greedy & 1 & 8.83 $\pm$ 0.39 & 11.04 $\pm$ 0.25 & 79.3 $\pm$ 5.9 & 167.0 $\pm$ 23.8 \\
+Validation & Raw & 1 & 8.83 $\pm$ 0.39 & 11.04 $\pm$ 0.25 & 79.3 $\pm$ 5.9 & 167.0 $\pm$ 23.8 \\
+Validation & Raw/$L$ & 1 & 8.83 $\pm$ 0.39 & 11.04 $\pm$ 0.25 & 79.3 $\pm$ 5.9 & 167.0 $\pm$ 23.8 \\
+Validation & Raw & 3 & 10.46 $\pm$ 0.53 & 10.58 $\pm$ 0.27 & 83.7 $\pm$ 2.1 & 177.7 $\pm$ 16.2 \\
+Validation & Raw/$L$ & 3 & 10.26 $\pm$ 0.36 & 11.43 $\pm$ 0.56 & 86.3 $\pm$ 2.1 & 187.3 $\pm$ 3.5 \\
+Validation & Raw & 5 & 10.72 $\pm$ 0.65 & 10.52 $\pm$ 0.33 & 84.7 $\pm$ 6.0 & 169.0 $\pm$ 15.7 \\
+Validation & Raw/$L$ & 5 & 10.52 $\pm$ 0.55 & 11.54 $\pm$ 0.10 & 90.3 $\pm$ 9.5 & 178.3 $\pm$ 29.7 \\
+Test & Greedy & 1 & 8.72 $\pm$ 0.52 & 11.13 $\pm$ 0.26 & 78.7 $\pm$ 6.5 & 161.7 $\pm$ 20.2 \\
+Test & Raw & 1 & 8.72 $\pm$ 0.52 & 11.13 $\pm$ 0.26 & 78.7 $\pm$ 6.5 & 161.7 $\pm$ 20.2 \\
+Test & Raw/$L$ & 1 & 8.72 $\pm$ 0.52 & 11.13 $\pm$ 0.26 & 78.7 $\pm$ 6.5 & 161.7 $\pm$ 20.2 \\
+Test & Raw & 3 & 9.75 $\pm$ 0.87 & 10.57 $\pm$ 0.30 & 84.7 $\pm$ 3.2 & 179.0 $\pm$ 17.0 \\
+Test & Raw/$L$ & 3 & 9.40 $\pm$ 0.88 & 11.47 $\pm$ 0.55 & 87.3 $\pm$ 4.2 & 189.3 $\pm$ 11.0 \\
+Test & Raw & 5 & 9.99 $\pm$ 0.45 & 10.56 $\pm$ 0.41 & 83.7 $\pm$ 3.5 & 166.3 $\pm$ 12.5 \\
+Test & Raw/$L$ & 5 & 9.58 $\pm$ 0.16 & 11.60 $\pm$ 0.09 & 92.7 $\pm$ 2.5 & 184.3 $\pm$ 15.2 \\
 \bottomrule
 \end{tabular}
